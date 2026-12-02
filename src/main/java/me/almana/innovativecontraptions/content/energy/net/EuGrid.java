@@ -20,6 +20,7 @@ public class EuGrid {
     private final List<EuNetwork> networks = new ArrayList<>();
     private final Map<Long, EuNetwork> byCable = new HashMap<>();
     private final LongOpenHashSet dirtySeeds = new LongOpenHashSet();
+    private final EuAdjacent adjacent = new EuAdjacent();
 
     public void markDirty(BlockPos pos) {
         dirtySeeds.add(pos.asLong());
@@ -39,7 +40,7 @@ public class EuGrid {
         EuTickEffects effects = new EuTickEffects();
         endpoints.removeIf(pos -> level.hasChunkAt(pos) && level.getBlockEntity(pos) == null);
         try (Transaction transaction = Transaction.openRoot()) {
-            EuAdjacent.distribute(level, endpoints, budget, effects, transaction);
+            adjacent.distribute(level, endpoints, budget, effects, transaction);
             for (EuNetwork network : networks) {
                 if (network.hasChargedSource()) {
                     network.distribute(level, debugOut, budget, exposure, effects, transaction);

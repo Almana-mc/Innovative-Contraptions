@@ -1,5 +1,6 @@
 package me.almana.innovativecontraptions.content.energy.net;
 
+import it.unimi.dsi.fastutil.longs.LongIterator;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import me.almana.innovativecontraptions.api.energy.EuCapabilities;
 import me.almana.innovativecontraptions.api.energy.EuHandler;
@@ -21,6 +22,9 @@ import java.util.PriorityQueue;
 public class EuNetwork {
     private final LongOpenHashSet cables = new LongOpenHashSet();
     private final List<Endpoint> endpoints = new ArrayList<>();
+    private final LongOpenHashSet chunks = new LongOpenHashSet();
+    private final LongOpenHashSet unloadedChunks = new LongOpenHashSet();
+    private final Map<Long, Route> routes = new HashMap<>();
     private boolean alive = true;
 
     private record Endpoint(long cablePos, BlockPos blockPos, BlockCapabilityCache<EuHandler, Direction> cache) {
@@ -28,6 +32,8 @@ public class EuNetwork {
             return cache.getCapability();
         }
     }
+
+    private record Route(Map<Long, Double> lossTo, Map<Long, Integer> capTo, Map<Long, Long> prev) {}
 
     public LongOpenHashSet cables() {
         return cables;
@@ -51,6 +57,7 @@ public class EuNetwork {
 
         while (!queue.isEmpty()) {
             BlockPos pos = queue.poll();
+            chunks.add(BlockPos.asLong(pos.getX() & ~15, 0, pos.getZ() & ~15));
             for (Direction dir : Direction.values()) {
                 BlockPos next = pos.relative(dir);
                 if (!level.hasChunkAt(next)) continue;
@@ -92,10 +99,10 @@ public class EuNetwork {
         EuHandler source = endpoint.handler();
         if (source == null || source.getOutputVoltage() <= 0) return;
         if (budget.packet(endpoint.blockPos, source, transaction) <= 0) return;
-        Map<Long, Double> lossTo = new HashMap<>();
-        Map<Long, Integer> capTo = new HashMap<>();
-        Map<Long, Long> prev = new HashMap<>();
-        dijkstra(level, endpoint.cablePos, lossTo, capTo, prev);
+        Route route = route(level, endpoint.cablePos);
+        Map<Long, Double> lossTo = route.lossTo();
+        Map<Long, Integer> capTo = route.capTo();
+        Map<Long, Long> prev = route.prev();
         for (Endpoint target : endpoints) {
             if (target.blockPos.equals(endpoint.blockPos) || !lossTo.containsKey(target.cablePos)) continue;
             EuHandler sink = target.handler();
@@ -140,7 +147,22 @@ public class EuNetwork {
         return overloaded;
     }
 
-    private void dijkstra(ServerLevel level, long start, Map<Long, Double> lossTo, Map<Long, Integer> capTo, Map<Long, Long> prev) {
+    private Route route(ServerLevel level, long start) {
+        boolean changed = false;
+        for (LongIterator it = chunks.iterator(); it.hasNext(); ) {
+            long chunk = it.nextLong();
+            boolean loaded = level.hasChunkAt(BlockPos.getX(chunk), BlockPos.getZ(chunk));
+            changed |= loaded ? unloadedChunks.remove(chunk) : unloadedChunks.add(chunk);
+        }
+        // routes skip unloaded cables
+        if (changed) routes.clear();
+        return routes.computeIfAbsent(start, key -> dijkstra(level, key));
+    }
+
+    private Route dijkstra(ServerLevel level, long start) {
+        Map<Long, Double> lossTo = new HashMap<>();
+        Map<Long, Integer> capTo = new HashMap<>();
+        Map<Long, Long> prev = new HashMap<>();
         PriorityQueue<long[]> frontier = new PriorityQueue<>((a, b) -> Double.compare(
                 Double.longBitsToDouble(a[1]), Double.longBitsToDouble(b[1])));
         lossTo.put(start, 0.0);
@@ -170,6 +192,7 @@ public class EuNetwork {
                 }
             }
         }
+        return new Route(lossTo, capTo, prev);
     }
 
     private void markPath(long sinkCable, int voltage, Map<Long, Long> prev,

@@ -4,6 +4,7 @@ import me.almana.innovativecontraptions.content.energy.EuConnectable;
 import me.almana.innovativecontraptions.registry.ICBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
@@ -42,4 +43,23 @@ public final class ReactorChamberBlock extends Block implements EuConnectable {
     *///?}
         return state.canSurvive(level, pos) ? state : Blocks.AIR.defaultBlockState();
     }
+
+    @Override
+    protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
+        level.invalidateCapabilities(pos);
+    }
+
+    //? if >=26.1 {
+    @Override
+    protected void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos, boolean movedByPiston) {
+        level.invalidateCapabilities(pos);
+        super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
+    }
+    //?} else {
+    /*@Override
+    protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
+        level.invalidateCapabilities(pos);
+        super.onRemove(state, level, pos, newState, movedByPiston);
+    }
+    *///?}
 }

@@ -72,7 +72,10 @@ public final class ReactorStructure {
 
     static void markGrid(Level level, BlockPos reactor) {
         EuGrids.markDirty(level, reactor);
-        for (Direction side : Direction.values()) EuGrids.markDirty(level, reactor.relative(side));
+        for (Direction side : Direction.values()) {
+            EuGrids.markDirty(level, reactor.relative(side));
+            level.invalidateCapabilities(reactor.relative(side));
+        }
     }
 
     static void invalidate(Level level, BlockPos reactor) {

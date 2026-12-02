@@ -6,31 +6,61 @@ import me.almana.innovativecontraptions.api.energy.EuTransfer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.neoforged.neoforge.capabilities.BlockCapabilityCache;
 import net.neoforged.neoforge.transfer.transaction.TransactionContext;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 public final class EuAdjacent {
-    static void distribute(ServerLevel level, Set<BlockPos> positions, EuTickBudget budget, EuTickEffects effects,
-                           TransactionContext transaction) {
+    private final Map<BlockPos, Faces> faces = new HashMap<>();
+
+    private static final class Faces {
+        private final List<BlockCapabilityCache<EuHandler, Direction>> own = new ArrayList<>();
+        private final List<BlockCapabilityCache<EuHandler, Direction>> facing = new ArrayList<>();
+        private boolean alive = true;
+
+        Faces(ServerLevel level, BlockPos pos) {
+            for (Direction side : Direction.values()) {
+                own.add(cache(level, pos, side));
+                facing.add(cache(level, pos.relative(side), side.getOpposite()));
+            }
+        }
+
+        // invalidation clears; next query refreshes
+        private BlockCapabilityCache<EuHandler, Direction> cache(ServerLevel level, BlockPos pos, Direction side) {
+            return BlockCapabilityCache.create(EuCapabilities.BLOCK, level, pos, side, () -> alive, () -> {});
+        }
+    }
+
+    void distribute(ServerLevel level, Set<BlockPos> positions, EuTickBudget budget, EuTickEffects effects,
+                    TransactionContext transaction) {
+        faces.keySet().stream().filter(pos -> !positions.contains(pos)).toList()
+                .forEach(pos -> faces.remove(pos).alive = false);
         for (BlockPos pos : Set.copyOf(positions)) {
             if (!level.hasChunkAt(pos)) continue;
+            Faces at = faces.computeIfAbsent(pos, key -> new Faces(level, key));
             for (Direction side : Direction.values()) {
-                send(level, pos, side, budget, effects, transaction);
-                BlockPos neighbor = pos.relative(side);
+                var own = at.own.get(side.ordinal());
+                var facing = at.facing.get(side.ordinal());
+                send(own, facing, budget, effects, transaction);
                 // pull from untracked sources
-                if (!positions.contains(neighbor) && level.hasChunkAt(neighbor)) {
-                    send(level, neighbor, side.getOpposite(), budget, effects, transaction);
+                if (!positions.contains(facing.pos()) && level.hasChunkAt(facing.pos())) {
+                    send(facing, own, budget, effects, transaction);
                 }
             }
         }
     }
-    private static void send(ServerLevel level, BlockPos pos, Direction side, EuTickBudget budget, EuTickEffects effects,
-                             TransactionContext transaction) {
-        BlockPos target = pos.relative(side);
-        if (!level.hasChunkAt(target)) return;
-        EuHandler source = EuCapabilities.BLOCK.getCapability(level, pos, null, null, side);
+    private static void send(BlockCapabilityCache<EuHandler, Direction> from, BlockCapabilityCache<EuHandler, Direction> to,
+                             EuTickBudget budget, EuTickEffects effects, TransactionContext transaction) {
+        BlockPos pos = from.pos();
+        BlockPos target = to.pos();
+        if (!from.level().hasChunkAt(target)) return;
+        EuHandler source = from.getCapability();
         if (source == null || source.getOutputVoltage() <= 0) return;
-        EuHandler sink = EuCapabilities.BLOCK.getCapability(level, target, null, null, side.getOpposite());
+        EuHandler sink = to.getCapability();
         if (sink == null || sink.getInputVoltage() <= 0 || effects.explode.contains(target)) return;
         for (int index = 0; index < source.getOutputPackets(); index++) {
             int voltage = budget.packet(pos, source, transaction);
@@ -49,5 +79,4 @@ public final class EuAdjacent {
             budget.spent(pos, delivered);
         }
     }
-    private EuAdjacent() {}
 }
