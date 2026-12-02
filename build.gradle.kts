@@ -125,10 +125,13 @@ neoForge {
 
 val apiJar by tasks.registering(Jar::class) {
     archiveClassifier = "api"
-    val patterns = listOfNotNull(
-        "me/almana/innovativecontraptions/api/**",
-        if (modern) null else "me/almana/innovativecontraptions/compat/transfer/**"
-    )
+    // api/energy polyfill closure (jdeps)
+    val polyfill = listOf(
+        "transaction/**", "resource/**", "access/**", "ResourceHandler*", "DelegatingResourceHandler*",
+        "RangedResourceHandler*", "TransferPreconditions*", "item/ItemResource*", "item/ItemStackResourceHandler*",
+        "item/PlayerInventoryWrapper*", "item/VanillaContainerWrapper*"
+    ).map { "me/almana/innovativecontraptions/compat/transfer/$it" }
+    val patterns = listOf("me/almana/innovativecontraptions/api/**") + if (modern) emptyList() else polyfill
     from(sourceSets.main.get().output) { include(patterns) }
     from(sourceSets.main.get().allJava) { include(patterns) }
 }
