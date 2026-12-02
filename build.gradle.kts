@@ -123,6 +123,20 @@ neoForge {
     ideSyncTask(generateModMetadata)
 }
 
+val apiJar by tasks.registering(Jar::class) {
+    archiveClassifier = "api"
+    val patterns = listOfNotNull(
+        "me/almana/innovativecontraptions/api/**",
+        if (modern) null else "me/almana/innovativecontraptions/compat/transfer/**"
+    )
+    from(sourceSets.main.get().output) { include(patterns) }
+    from(sourceSets.main.get().allJava) { include(patterns) }
+}
+
+tasks.assemble {
+    dependsOn(apiJar)
+}
+
 tasks.named("createMinecraftArtifacts") {
     dependsOn("stonecutterGenerate")
 }
@@ -131,6 +145,7 @@ publishing {
     publications {
         register<MavenPublication>("mavenJava") {
             from(components["java"])
+            artifact(apiJar)
         }
     }
     repositories {
