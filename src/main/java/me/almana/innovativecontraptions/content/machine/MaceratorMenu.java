@@ -51,7 +51,7 @@ public final class MaceratorMenu extends AbstractContainerMenu {
         addSlot(new Slot(macerator, MaceratorBlockEntity.SLOT_BATTERY, BATTERY_SLOT_X, BATTERY_SLOT_Y) {
             @Override
             public boolean mayPlace(ItemStack stack) {
-                return stack.getItem() instanceof BatteryItem;
+                return BatteryItem.eu(stack) != null;
             }
         });
         addSlot(new Slot(macerator, MaceratorBlockEntity.SLOT_OUTPUT, OUTPUT_SLOT_X, OUTPUT_SLOT_Y) {
@@ -134,7 +134,7 @@ public final class MaceratorMenu extends AbstractContainerMenu {
             if (!moveItemStackTo(stack, MaceratorBlockEntity.SLOT_INPUT, MaceratorBlockEntity.SLOT_INPUT + 1, false)) {
                 return ItemStack.EMPTY;
             }
-        } else if (stack.getItem() instanceof BatteryItem) {
+        } else if (BatteryItem.eu(stack) != null) {
             if (!moveItemStackTo(stack, MaceratorBlockEntity.SLOT_BATTERY, MaceratorBlockEntity.SLOT_BATTERY + 1, false)) {
                 return ItemStack.EMPTY;
             }

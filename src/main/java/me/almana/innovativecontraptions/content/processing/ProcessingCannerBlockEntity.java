@@ -1,6 +1,9 @@
 package me.almana.innovativecontraptions.content.processing;
 
+import me.almana.innovativecontraptions.api.energy.EuItemHandler;
 import me.almana.innovativecontraptions.content.energy.*;
+import me.almana.innovativecontraptions.api.energy.EuHandler;
+import me.almana.innovativecontraptions.api.energy.EuJournal;
 import me.almana.innovativecontraptions.content.energy.net.EuGrids;
 import me.almana.innovativecontraptions.content.thermal.ThermalInventory;
 import me.almana.innovativecontraptions.registry.ICItems;
@@ -29,10 +32,11 @@ import net.neoforged.neoforge.transfer.item.VanillaContainerWrapper;
 import net.neoforged.neoforge.transfer.transaction.Transaction;
 import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 
-public final class ProcessingCannerBlockEntity extends ThermalInventory implements EuSink {
+public final class ProcessingCannerBlockEntity extends ThermalInventory implements EuHandler {
     public static final int TANK_CAPACITY = 8000, BASE_TICKS = 200, BASE_EU = 4;
     public static final int ADDITIVE = 0, CONTAINER = 1, OUTPUT = 2, BATTERY = 3, UPGRADES = 4;
     private int energy, progress, duration = BASE_TICKS, status, mode, baseTicks = BASE_TICKS, baseEu = BASE_EU;
+    private final EuJournal euJournal = new EuJournal(() -> this.energy, value -> this.energy = value, this::setChanged);
     private ItemStack previousInput = ItemStack.EMPTY, previousContainer = ItemStack.EMPTY;
     private ProcessingRecipe activeSolid;
     private EnrichmentRecipe activeEnrichment;
@@ -190,16 +194,20 @@ public final class ProcessingCannerBlockEntity extends ThermalInventory implemen
     }
     @Override protected int displayValue(int index) { return value(index); }
     @Override protected void receiveDisplayValue(int index, int value) { }
-    @Override public int demandedEu() { return Math.max(0, capacity() - energy); }
-    @Override public int maxInputVoltage() { return EuTier.values()[tier() - 1].volts; }
-    @Override public int receiveEu(int voltage, int amount) {
-        if (voltage <= 0 || voltage > maxInputVoltage()) return 0;
-        int received = Math.clamp(amount, 0, demandedEu()); energy += received; if (received > 0) setChanged(); return received;
+    public int demandedEu() { return Math.max(0, capacity() - energy); }
+    @Override public int getInputVoltage() { return EuTier.values()[tier() - 1].volts; }
+    @Override public long getAmountAsLong() { return energy; }
+    @Override public long getCapacityAsLong() { return capacity(); }
+    @Override public int insert(int amount, int voltage, TransactionContext transaction) {
+        if (voltage <= 0 || voltage > getInputVoltage()) return 0;
+        int received = Math.clamp(amount, 0, demandedEu());
+        if (received > 0) { euJournal.updateSnapshots(transaction); energy += received; }
+        return received;
     }
     @Override public AbstractContainerMenu createMenu(int id, Inventory inventory, Player player) { return new ProcessingCannerMenu(id, inventory, this); }
     @Override public boolean canPlaceItem(int slot, ItemStack stack) {
         if (slot >= UPGRADES) return ProcessingUpgrades.valid(stack) && !stack.is(ICItems.REDSTONE_INVERTER_UPGRADE.get());
-        if (slot == BATTERY) return DischargeFuel.value(stack) > 0 || stack.getItem() instanceof BatteryItem battery && battery.canSupplyEnergy() && battery.tier().ordinal() < tier();
+        if (slot == BATTERY) return DischargeFuel.value(stack) > 0 || BatteryItem.eu(stack) instanceof EuItemHandler battery && battery.canDischarge() && battery.getTier() <= tier();
         if (slot == CONTAINER) return mode == 0 ? stack.is(ICTags.CANNING_CONTAINERS)
                 : ItemAccess.forStack(stack.copyWithCount(1)).getCapability(Capabilities.Fluid.ITEM) != null;
         if (slot != ADDITIVE || mode == 1 || mode == 2) return false;

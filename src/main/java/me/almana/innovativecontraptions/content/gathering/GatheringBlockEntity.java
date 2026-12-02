@@ -1,8 +1,11 @@
 package me.almana.innovativecontraptions.content.gathering;
 
 import java.util.stream.IntStream;
+import me.almana.innovativecontraptions.api.energy.EuItemHandler;
 import me.almana.innovativecontraptions.content.energy.BatteryItem;
-import me.almana.innovativecontraptions.content.energy.EuSink;
+import me.almana.innovativecontraptions.api.energy.EuHandler;
+import me.almana.innovativecontraptions.api.energy.EuJournal;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 import me.almana.innovativecontraptions.content.energy.EuTier;
 import me.almana.innovativecontraptions.content.energy.net.EuGrids;
 import me.almana.innovativecontraptions.content.equipment.DrillItem;
@@ -31,12 +34,13 @@ import net.neoforged.neoforge.transfer.access.ItemAccess;
 import net.neoforged.neoforge.transfer.fluid.FluidResource;
 import net.neoforged.neoforge.transfer.fluid.FluidStacksResourceHandler;
 
-public final class GatheringBlockEntity extends ThermalInventory implements EuSink {
+public final class GatheringBlockEntity extends ThermalInventory implements EuHandler {
     public static final int PUMP_TANK = 8000, REMOTE_CAPACITY = 4_000_000, TERRAIN_CAPACITY = 100_000;
     public static final int OUTPUT = 23, SCANNER = 2, BATTERY = 3, UPGRADE_START = 4, FILTER_START = 8;
     private static final int[] BUFFER = IntStream.range(FILTER_START, OUTPUT).toArray();
     private final boolean advanced, pump, terrain;
     int energy, progress, cursor, depth, scanDepth = Integer.MIN_VALUE, status, clock, failures;
+    private final EuJournal euJournal = new EuJournal(() -> this.energy, value -> this.energy = value, this::setChanged);
     BlockPos target, lastTerrain;
     boolean whitelist, silk, paused, acceptingFluid;
     final FluidStacksResourceHandler tank = new FluidStacksResourceHandler(1, PUMP_TANK) {
@@ -83,12 +87,14 @@ public final class GatheringBlockEntity extends ThermalInventory implements EuSi
         return advanced || terrain ? base : (int) Math.min(Integer.MAX_VALUE, base + 10_000L * countUpgrade(ICItems.ENERGY_STORAGE_UPGRADE.get()));
     }
     public int inputTier() { return Math.min(5, (terrain ? 4 : advanced ? 3 : 1) + countUpgrade(ICItems.TRANSFORMER_UPGRADE.get())); }
-    @Override public int maxInputVoltage() { return EuTier.values()[inputTier() - 1].volts; }
-    @Override public int demandedEu() { return Math.max(0, capacity() - energy); }
-    @Override public int receiveEu(int voltage, int amount) {
-        if (voltage > maxInputVoltage()) return 0;
-        int accepted = Math.clamp(amount, 0, demandedEu()); energy += accepted;
-        if (accepted > 0) setChanged();
+    @Override public int getInputVoltage() { return EuTier.values()[inputTier() - 1].volts; }
+    public int demandedEu() { return Math.max(0, capacity() - energy); }
+    @Override public long getAmountAsLong() { return energy; }
+    @Override public long getCapacityAsLong() { return capacity(); }
+    @Override public int insert(int amount, int voltage, TransactionContext transaction) {
+        if (voltage <= 0 || voltage > getInputVoltage()) return 0;
+        int accepted = Math.clamp(amount, 0, demandedEu());
+        if (accepted > 0) { euJournal.updateSnapshots(transaction); energy += accepted; }
         return accepted;
     }
     @Override public void tick() {
@@ -132,7 +138,7 @@ public final class GatheringBlockEntity extends ThermalInventory implements EuSi
     @Override public boolean canPlaceItem(int slot, ItemStack stack) {
         if (terrain) return slot == 0 && stack.getItem() instanceof TerrainProgramItem;
         if (slot >= 4 && slot < 8) return (pump || advanced || slot == 4) && GatheringTransfers.validUpgrade(this, stack);
-        if (slot == BATTERY) return stack.getItem() instanceof BatteryItem battery && battery.canSupplyEnergy() && battery.tier().ordinal() < inputTier();
+        if (slot == BATTERY) return BatteryItem.eu(stack) instanceof EuItemHandler battery && battery.canDischarge() && battery.getTier() <= inputTier();
         if (pump) return slot == 0 && ItemAccess.forStack(stack.copyWithCount(1)).getCapability(Capabilities.Fluid.ITEM) != null;
         if (slot == SCANNER) return stack.getItem() instanceof OreProbeItem;
         if (advanced) return slot >= FILTER_START && slot < OUTPUT;

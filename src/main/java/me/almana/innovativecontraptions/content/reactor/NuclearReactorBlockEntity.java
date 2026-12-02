@@ -2,7 +2,8 @@ package me.almana.innovativecontraptions.content.reactor;
 
 import java.util.stream.IntStream;
 import me.almana.innovativecontraptions.content.bioenergy.BioenergyTransfers;
-import me.almana.innovativecontraptions.content.energy.EuSource;
+import me.almana.innovativecontraptions.api.energy.EuHandler;
+import me.almana.innovativecontraptions.api.energy.EuJournal;
 import me.almana.innovativecontraptions.content.energy.EuTier;
 import me.almana.innovativecontraptions.content.fluid.CoolantContent;
 import me.almana.innovativecontraptions.content.machine.ActiveState;
@@ -34,7 +35,7 @@ import net.neoforged.neoforge.transfer.fluid.FluidStacksResourceHandler;
 import net.neoforged.neoforge.transfer.transaction.Transaction;
 import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 
-public final class NuclearReactorBlockEntity extends ThermalInventory implements EuSource {
+public final class NuclearReactorBlockEntity extends ThermalInventory implements EuHandler {
     public static final int GRID = ReactorGrid.ROWS * ReactorGrid.MAX_COLS;
     public static final int COOLANT_IN = GRID, COOLANT_OUT = GRID + 1, HOT_IN = GRID + 2, HOT_OUT = GRID + 3, SLOTS = GRID + 4;
     public static final int TANK = 10_000, CYCLE = 20, DATA = 12, ACTIVE_HEAT = 1_000;
@@ -52,6 +53,7 @@ public final class NuclearReactorBlockEntity extends ThermalInventory implements
         @Override public int extract(FluidResource resource, int amount, TransactionContext tx) { return extract(1, resource, amount, tx); }
     };
     private int heat, maxHeat = ReactorGrid.BASE_MAX_HEAT, cols = ReactorGrid.BASE_COLS, euPerTick, available, huPerSecond, band;
+    private final EuJournal euJournal = new EuJournal(() -> this.available, value -> this.available = value, () -> { });
     private boolean fluidMode;
 
     public NuclearReactorBlockEntity(BlockPos pos, BlockState state) {
@@ -190,17 +192,21 @@ public final class NuclearReactorBlockEntity extends ThermalInventory implements
         return slot == COOLANT_OUT || slot == HOT_OUT || slot < GRID && stack.getItem() instanceof ReactorComponentItem item && !item.insertable();
     }
 
-    @Override public int sourceVoltage() {
+    @Override public long getAmountAsLong() { return available; }
+    @Override public long getCapacityAsLong() { return euPerTick; }
+    @Override public int getOutputVoltage() {
         for (EuTier tier : EuTier.values()) if (euPerTick <= tier.volts) return tier.volts;
         return EuTier.IV.volts;
     }
-    @Override public int availableEu() { return available; }
-    @Override public int extractEu(int amount) {
+    @Override public int extract(int amount, TransactionContext transaction) {
         int taken = Math.min(available, Math.max(0, amount));
-        available -= taken;
+        if (taken > 0) {
+            euJournal.updateSnapshots(transaction);
+            available -= taken;
+        }
         return taken;
     }
-    @Override public int packetsPerTick() { return Math.max(1, Math.ceilDiv(euPerTick, EuTier.IV.volts)); }
+    @Override public int getOutputPackets() { return Math.max(1, Math.ceilDiv(euPerTick, EuTier.IV.volts)); }
 
     @Override protected int dataCount() { return DATA; }
     @Override protected int displayValue(int index) {

@@ -1,5 +1,6 @@
 package me.almana.innovativecontraptions.content.energy.storage;
 
+import me.almana.innovativecontraptions.api.energy.EuItemHandler;
 import me.almana.innovativecontraptions.content.energy.BatteryItem;
 import me.almana.innovativecontraptions.content.energy.DischargeFuel;
 import net.minecraft.core.BlockPos;
@@ -24,8 +25,8 @@ public final class ChargeStorageBlockEntity extends ElectricalBlockEntity {
     @Override public boolean accepts(Direction side) { return side != facing() && (!kind.pad || side != Direction.UP); }
     @Override public boolean emits(Direction side) { return side == facing(); }
     @Override public int modeCount() { return kind.pad ? 2 : 7; }
-    @Override public int sourceVoltage() { return kind.packet(); }
-    @Override public int maxInputVoltage() { return kind.packet(); }
+    @Override public int getOutputVoltage() { return kind.packet(); }
+    @Override public int getInputVoltage() { return kind.packet(); }
     @Override public int signal() {
         return (kind.pad ? active == (mode == 0) : StorageMode.signal(mode, energy, kind.capacity, kind.packet())) ? 15 : 0;
     }
@@ -44,8 +45,8 @@ public final class ChargeStorageBlockEntity extends ElectricalBlockEntity {
     }
     @Override public boolean canPlaceItem(int slot, ItemStack stack) {
         if (slot == 1 && DischargeFuel.value(stack) > 0) return true;
-        if (!(stack.getItem() instanceof BatteryItem item) || item.tier().ordinal() + 1 > kind.tier) return false;
-        return slot == 0 ? item.rechargeable() && BatteryItem.stored(stack) < item.capacity()
-                : slot == 1 && item.canSupplyEnergy() && BatteryItem.stored(stack) > 0;
+        if (!(BatteryItem.eu(stack) instanceof EuItemHandler item) || item.getTier() > kind.tier) return false;
+        return slot == 0 ? item.canCharge() && item.getAmountAsLong() < item.getCapacityAsLong()
+                : slot == 1 && item.canDischarge() && item.getAmountAsLong() > 0;
     }
 }

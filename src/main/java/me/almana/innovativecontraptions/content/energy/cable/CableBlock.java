@@ -4,7 +4,7 @@ import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import me.almana.innovativecontraptions.content.energy.EuConnectable;
 import me.almana.innovativecontraptions.content.energy.net.EuGrids;
-import me.almana.innovativecontraptions.registry.IcCapabilities;
+import me.almana.innovativecontraptions.api.energy.EuCapabilities;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -119,6 +119,9 @@ public class CableBlock extends Block {
                                      LevelAccessor level, BlockPos pos, BlockPos neighbourPos) {
     *///?}
         boolean connected = canConnectTo(level, neighbourPos, directionToNeighbour.getOpposite());
+        if (level instanceof ServerLevel server && state.getValue(BY_DIRECTION.get(directionToNeighbour)) != connected) {
+            EuGrids.markDirty(server, pos);
+        }
         return state.setValue(BY_DIRECTION.get(directionToNeighbour), connected);
     }
 
@@ -160,8 +163,7 @@ public class CableBlock extends Block {
             return true;
         }
         if (level instanceof ServerLevel serverLevel) {
-            return IcCapabilities.EU_SINK.getCapability(serverLevel, neighborPos, null, null, fromSide) != null
-                    || IcCapabilities.EU_SOURCE.getCapability(serverLevel, neighborPos, null, null, fromSide) != null;
+            return EuCapabilities.BLOCK.getCapability(serverLevel, neighborPos, null, null, fromSide) != null;
         }
         return false;
     }

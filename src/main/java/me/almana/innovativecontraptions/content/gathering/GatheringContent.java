@@ -2,7 +2,7 @@ package me.almana.innovativecontraptions.content.gathering;
 
 import me.almana.innovativecontraptions.InnovativeContraptions;
 import me.almana.innovativecontraptions.registry.ICBlocks;
-import me.almana.innovativecontraptions.registry.IcCapabilities;
+import me.almana.innovativecontraptions.api.energy.EuCapabilities;
 //? if <26.1 {
 /*import me.almana.innovativecontraptions.compat.BlockRegister;
 import me.almana.innovativecontraptions.compat.ItemRegister;
@@ -61,7 +61,7 @@ public final class GatheringContent {
         bus.addListener(GatheringContent::capabilities);
     }
     private static void capabilities(RegisterCapabilitiesEvent event) {
-        event.registerBlockEntity(IcCapabilities.EU_SINK, MACHINES.get(), (machine, side) -> machine);
+        event.registerBlockEntity(EuCapabilities.BLOCK, MACHINES.get(), (machine, side) -> machine);
         event.registerBlockEntity(Capabilities.Item.BLOCK, MACHINES.get(), WorldlyContainerWrapper::new);
         event.registerBlockEntity(Capabilities.Fluid.BLOCK, MACHINES.get(), (machine, side) -> machine.pump() ? machine.fluidOutput() : null);
     }

@@ -3,7 +3,7 @@ package me.almana.innovativecontraptions.content.reactor;
 import javax.annotation.Nullable;
 import me.almana.innovativecontraptions.InnovativeContraptions;
 import me.almana.innovativecontraptions.registry.ICBlocks;
-import me.almana.innovativecontraptions.registry.IcCapabilities;
+import me.almana.innovativecontraptions.api.energy.EuCapabilities;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.inventory.MenuType;
@@ -41,14 +41,14 @@ public final class ReactorContent {
     }
 
     private static void capabilities(RegisterCapabilitiesEvent event) {
-        event.registerBlockEntity(IcCapabilities.EU_SOURCE, REACTOR.get(), (reactor, side) -> reactor);
+        event.registerBlockEntity(EuCapabilities.BLOCK, REACTOR.get(), (reactor, side) -> reactor);
         event.registerBlockEntity(Capabilities.Item.BLOCK, REACTOR.get(), WorldlyContainerWrapper::new);
         event.registerBlockEntity(Capabilities.Fluid.BLOCK, REACTOR.get(), (reactor, side) -> reactor.fluidMode() ? reactor.fluids() : null);
         event.registerBlockEntity(Capabilities.Fluid.BLOCK, FLUID_PORT.get(), (port, side) -> port.reactorFluids());
-        event.registerBlockEntity(IcCapabilities.EU_SINK, INJECTOR.get(),
+        event.registerBlockEntity(EuCapabilities.BLOCK, INJECTOR.get(),
                 (injector, side) -> side == injector.getBlockState().getValue(BlockStateProperties.FACING).getOpposite() ? null : injector);
         event.registerBlockEntity(Capabilities.Item.BLOCK, INJECTOR.get(), WorldlyContainerWrapper::new);
-        event.registerBlock(IcCapabilities.EU_SOURCE, (level, pos, state, entity, side) -> ReactorStructure.adjacent(level, pos),
+        event.registerBlock(EuCapabilities.BLOCK, (level, pos, state, entity, side) -> ReactorStructure.adjacent(level, pos),
                 ICBlocks.REACTOR_CHAMBER.get());
         event.registerBlock(Capabilities.Item.BLOCK, (level, pos, state, entity, side) -> items(ReactorStructure.adjacent(level, pos), side),
                 ICBlocks.REACTOR_CHAMBER.get());

@@ -2,7 +2,9 @@ package me.almana.innovativecontraptions.content.machine;
 
 import me.almana.innovativecontraptions.compat.SavedBlockEntity;
 import me.almana.innovativecontraptions.content.energy.BatteryItem;
-import me.almana.innovativecontraptions.content.energy.EuSink;
+import me.almana.innovativecontraptions.api.energy.EuHandler;
+import me.almana.innovativecontraptions.api.energy.EuJournal;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 import me.almana.innovativecontraptions.content.energy.EuTier;
 import me.almana.innovativecontraptions.content.energy.net.EuGrids;
 import me.almana.innovativecontraptions.content.machine.recipe.MaceratingRecipe;
@@ -40,7 +42,7 @@ import net.minecraft.world.level.storage.ValueOutput;
 
 import javax.annotation.Nullable;
 
-public final class MaceratorBlockEntity extends SavedBlockEntity implements WorldlyContainer, MenuProvider, EuSink {
+public final class MaceratorBlockEntity extends SavedBlockEntity implements WorldlyContainer, MenuProvider, EuHandler {
     public static final int SLOT_INPUT = 0;
     public static final int SLOT_BATTERY = 1;
     public static final int SLOT_OUTPUT = 2;
@@ -56,6 +58,7 @@ public final class MaceratorBlockEntity extends SavedBlockEntity implements Worl
             RecipeManager.createCheck(ICRecipes.MACERATING_TYPE.get());
     private ItemStack activeInput = ItemStack.EMPTY;
     private int storedEu;
+    private final EuJournal euJournal = new EuJournal(() -> this.storedEu, value -> this.storedEu = value, this::setChanged);
     private int progress;
     private int progressMax;
     private int statusCode;
@@ -175,15 +178,17 @@ public final class MaceratorBlockEntity extends SavedBlockEntity implements Worl
         return (int) Math.min(Integer.MAX_VALUE, Math.max(CAPACITY, operation) + 10_000L * upgradeCount(ICItems.ENERGY_STORAGE_UPGRADE.get()));
     }
     public int inputTier() { return Math.min(5, 1 + upgradeCount(ICItems.TRANSFORMER_UPGRADE.get())); }
-    @Override public int maxInputVoltage() { return EuTier.values()[inputTier() - 1].volts; }
-    @Override public int demandedEu() { return Math.max(0, capacity() - storedEu); }
+    @Override public int getInputVoltage() { return EuTier.values()[inputTier() - 1].volts; }
+    public int demandedEu() { return Math.max(0, capacity() - storedEu); }
+    @Override public long getAmountAsLong() { return storedEu; }
+    @Override public long getCapacityAsLong() { return capacity(); }
 
-    public int receiveEu(int voltage, int amount) {
-        if (voltage > maxInputVoltage()) return 0;
+    @Override public int insert(int amount, int voltage, TransactionContext transaction) {
+        if (voltage <= 0 || voltage > getInputVoltage()) return 0;
         int accepted = Math.clamp(amount, 0, demandedEu());
         if (accepted > 0) {
+            euJournal.updateSnapshots(transaction);
             storedEu += accepted;
-            setChanged();
         }
         return accepted;
     }
@@ -211,9 +216,9 @@ public final class MaceratorBlockEntity extends SavedBlockEntity implements Worl
     }
     @Override public boolean canPlaceItem(int slot, ItemStack stack) {
         if (slot >= UPGRADE_START) return validUpgrade(stack);
-        if (slot == SLOT_BATTERY) return stack.getItem() instanceof BatteryItem;
+        if (slot == SLOT_BATTERY) return BatteryItem.eu(stack) != null;
         if (slot != SLOT_INPUT) return false;
-        if (!(level instanceof ServerLevel world)) return !ProcessingUpgrades.valid(stack) && !(stack.getItem() instanceof BatteryItem);
+        if (!(level instanceof ServerLevel world)) return !ProcessingUpgrades.valid(stack) && BatteryItem.eu(stack) == null;
         return quickCheck.getRecipeFor(new SingleRecipeInput(stack.copyWithCount(stack.getMaxStackSize())), world).isPresent();
     }
     @Override
@@ -231,7 +236,7 @@ public final class MaceratorBlockEntity extends SavedBlockEntity implements Worl
         return switch (direction) {
             case UP -> slot == SLOT_INPUT;
             case DOWN -> false;
-            default -> slot == SLOT_INPUT || slot == SLOT_BATTERY && stack.getItem() instanceof BatteryItem;
+            default -> slot == SLOT_INPUT || slot == SLOT_BATTERY && BatteryItem.eu(stack) != null;
         };
     }
 

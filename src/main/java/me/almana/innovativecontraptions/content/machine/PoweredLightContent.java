@@ -2,7 +2,7 @@ package me.almana.innovativecontraptions.content.machine;
 
 import me.almana.innovativecontraptions.InnovativeContraptions;
 import me.almana.innovativecontraptions.registry.ICBlocks;
-import me.almana.innovativecontraptions.registry.IcCapabilities;
+import me.almana.innovativecontraptions.api.energy.EuCapabilities;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.neoforged.bus.api.IEventBus;
@@ -17,7 +17,7 @@ public final class PoweredLightContent {
             ENTITIES.register("powered_light", () -> new BlockEntityType<>(PoweredLightBlockEntity::new, ICBlocks.LUMINATOR.get()));
     public static void register(IEventBus bus) { ENTITIES.register(bus); bus.addListener(PoweredLightContent::capabilities); }
     private static void capabilities(RegisterCapabilitiesEvent event) {
-        event.registerBlockEntity(IcCapabilities.EU_SINK, ENTITY.get(), (light, side) -> light.canConnect(side) ? light : null);
+        event.registerBlockEntity(EuCapabilities.BLOCK, ENTITY.get(), (light, side) -> light.canConnect(side) ? light : null);
     }
     private PoweredLightContent() {}
 }

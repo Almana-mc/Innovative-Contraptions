@@ -1,10 +1,13 @@
 package me.almana.innovativecontraptions.content.processing;
 
 import java.util.List;
+import me.almana.innovativecontraptions.api.energy.EuItemHandler;
 import me.almana.innovativecontraptions.compat.SavedBlockEntity;
 import me.almana.innovativecontraptions.content.energy.BatteryItem;
 import me.almana.innovativecontraptions.content.energy.DischargeFuel;
-import me.almana.innovativecontraptions.content.energy.EuSink;
+import me.almana.innovativecontraptions.api.energy.EuHandler;
+import me.almana.innovativecontraptions.api.energy.EuJournal;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 import me.almana.innovativecontraptions.content.energy.EuTier;
 import me.almana.innovativecontraptions.content.energy.net.EuGrids;
 import me.almana.innovativecontraptions.registry.ICBlocks;
@@ -45,13 +48,14 @@ import net.neoforged.neoforge.transfer.fluid.FluidResource;
 import net.neoforged.neoforge.transfer.fluid.FluidStacksResourceHandler;
 import javax.annotation.Nullable;
 
-public final class ProcessingBlockEntity extends SavedBlockEntity implements WorldlyContainer, MenuProvider, EuSink {
+public final class ProcessingBlockEntity extends SavedBlockEntity implements WorldlyContainer, MenuProvider, EuHandler {
     public static final int WATER_CAPACITY = 8000;
     public static final int INPUT = 0, BATTERY = 1, OUTPUT = 2, CANS = 3, FLUID_INPUT = 5, FLUID_RETURN = 6;
     private final NonNullList<ItemStack> items;
     private final ProcessingKind baseKind;
     private int mode;
     int energy;
+    private final EuJournal euJournal = new EuJournal(() -> this.energy, value -> this.energy = value, this::setChanged);
     int progress;
     int duration;
     int status;
@@ -134,7 +138,7 @@ public final class ProcessingBlockEntity extends SavedBlockEntity implements Wor
     }
     public int chargeTier() { return Math.min(5, (baseKind == ProcessingKind.INDUCTION || baseKind == ProcessingKind.CENTRIFUGING ? 2 : 1)
             + (baseKind == ProcessingKind.INDUCTION ? 0 : upgrades(ICItems.TRANSFORMER_UPGRADE.get()))); }
-    @Override public int maxInputVoltage() { return EuTier.values()[chargeTier() - 1].volts; }
+    @Override public int getInputVoltage() { return EuTier.values()[chargeTier() - 1].volts; }
     public int waterAmount() { return water.getAmountAsInt(0); }
     public FluidStacksResourceHandler waterTank() { return water; }
     public int storedEu() { return energy; }
@@ -295,12 +299,14 @@ public final class ProcessingBlockEntity extends SavedBlockEntity implements Wor
         duration = 0;
         setChanged();
     }
-    @Override public int demandedEu() { return Math.max(0, capacity() - energy); }
+    public int demandedEu() { return Math.max(0, capacity() - energy); }
+    @Override public long getAmountAsLong() { return energy; }
+    @Override public long getCapacityAsLong() { return capacity(); }
 
-    @Override public int receiveEu(int voltage, int amount) {
-        if (voltage <= 0 || voltage > maxInputVoltage() || amount <= 0) return 0;
+    @Override public int insert(int amount, int voltage, TransactionContext transaction) {
+        if (voltage <= 0 || voltage > getInputVoltage() || amount <= 0) return 0;
         int accepted = Math.min(amount, Math.max(0, capacity() - energy));
-        if (accepted > 0) { energy += accepted; setChanged(); }
+        if (accepted > 0) { euJournal.updateSnapshots(transaction); energy += accepted; }
         return accepted;
     }
     @Override public Component getDisplayName() { return getBlockState().getBlock().getName(); }
@@ -323,13 +329,13 @@ public final class ProcessingBlockEntity extends SavedBlockEntity implements Wor
         if (baseKind == ProcessingKind.SLICING && slot == CANS) return ProcessingHeat.bladeStrength(stack) > 0;
         if (baseKind == ProcessingKind.INDUCTION && slot == 3) return processable(stack);
         if (slot == INPUT) return processable(stack);
-        return slot == BATTERY && stack.getItem() instanceof BatteryItem battery
-                && battery.canSupplyEnergy() && battery.tier().ordinal() + 1 <= chargeTier()
+        return slot == BATTERY && BatteryItem.eu(stack) instanceof EuItemHandler battery
+                && battery.canDischarge() && battery.getTier() <= chargeTier()
                 || slot == BATTERY && DischargeFuel.value(stack) > 0
                 || slot == FLUID_INPUT && baseKind == ProcessingKind.WASHING && isWaterContainer(stack);
     }
     private boolean processable(ItemStack stack) {
-        if (!(level instanceof ServerLevel world)) return !ProcessingUpgrades.valid(stack) && !(stack.getItem() instanceof BatteryItem);
+        if (!(level instanceof ServerLevel world)) return !ProcessingUpgrades.valid(stack) && BatteryItem.eu(stack) == null;
         ItemStack candidate = stack.copyWithCount(stack.getMaxStackSize());
         if (baseKind == ProcessingKind.INDUCTION || baseKind == ProcessingKind.SMELTING) return world.recipeAccess().getRecipeFor(RecipeType.SMELTING, new SingleRecipeInput(candidate), world).isPresent();
         return recipeFor(world, candidate) != null;

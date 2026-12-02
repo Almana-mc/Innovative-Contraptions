@@ -1,7 +1,9 @@
 package me.almana.innovativecontraptions.content.energy.net;
 
-import me.almana.innovativecontraptions.content.energy.EuSource;
+import me.almana.innovativecontraptions.api.energy.EuHandler;
+import me.almana.innovativecontraptions.api.energy.EuTransfer;
 import net.minecraft.core.BlockPos;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -10,14 +12,15 @@ public final class EuTickBudget {
     private static final class Allowance {
         int packets;
         int energy;
-        Allowance(EuSource source) {
-            packets = source.packetsPerTick();
-            energy = Math.min(source.availableEu(), source.sourceVoltage() * packets);
+        Allowance(EuHandler source, TransactionContext transaction) {
+            packets = source.getOutputPackets();
+            energy = EuTransfer.simulateExtract(source, source.getOutputVoltage() * packets, transaction);
         }
     }
-    public int packet(BlockPos pos, EuSource source) {
-        Allowance budget = sources.computeIfAbsent(pos.immutable(), ignored -> new Allowance(source));
-        return budget.packets <= 0 ? 0 : Math.min(source.availableEu(), Math.min(source.sourceVoltage(), budget.energy));
+    public int packet(BlockPos pos, EuHandler source, TransactionContext transaction) {
+        Allowance budget = sources.computeIfAbsent(pos.immutable(), ignored -> new Allowance(source, transaction));
+        if (budget.packets <= 0) return 0;
+        return EuTransfer.simulateExtract(source, Math.min(source.getOutputVoltage(), budget.energy), transaction);
     }
     public void spent(BlockPos pos, int energy) {
         Allowance budget = sources.get(pos);

@@ -33,7 +33,7 @@ public final class ChargePad {
 
     private static void chargeItem(ChargeStorageBlockEntity pad, ItemStack stack) {
         int charged = BatteryItem.receiveEnergy(stack, Math.min(pad.storedEu(), pad.kind.packet() * 2), pad.kind.tier, true);
-        pad.extractEu(charged);
+        if (charged > 0) pad.restoreEnergy(pad.storedEu() - charged);
     }
 
     private ChargePad() {}

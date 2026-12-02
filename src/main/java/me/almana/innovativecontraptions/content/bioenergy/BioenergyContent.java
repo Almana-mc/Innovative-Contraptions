@@ -2,7 +2,7 @@ package me.almana.innovativecontraptions.content.bioenergy;
 
 import me.almana.innovativecontraptions.InnovativeContraptions;
 import me.almana.innovativecontraptions.registry.ICBlocks;
-import me.almana.innovativecontraptions.registry.IcCapabilities;
+import me.almana.innovativecontraptions.api.energy.EuCapabilities;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.crafting.RecipeSerializer;
@@ -46,7 +46,7 @@ public final class BioenergyContent {
         event.registerBlockEntity(Capabilities.Item.BLOCK, GENERATOR.get(), WorldlyContainerWrapper::new);
         event.registerBlockEntity(Capabilities.Fluid.BLOCK, DIGESTER.get(), (machine, side) -> machine.fluids());
         event.registerBlockEntity(Capabilities.Fluid.BLOCK, GENERATOR.get(), (machine, side) -> machine.fluids());
-        event.registerBlockEntity(IcCapabilities.EU_SOURCE, GENERATOR.get(), (machine, side) -> machine);
+        event.registerBlockEntity(EuCapabilities.BLOCK, GENERATOR.get(), (machine, side) -> machine);
     }
     private BioenergyContent() {}
 }

@@ -2,7 +2,10 @@ package me.almana.innovativecontraptions.content.generator;
 
 import me.almana.innovativecontraptions.compat.SavedBlockEntity;
 import me.almana.innovativecontraptions.content.energy.BatteryItem;
-import me.almana.innovativecontraptions.content.energy.EuSource;
+import me.almana.innovativecontraptions.api.energy.EuHandler;
+import me.almana.innovativecontraptions.api.energy.EuItemHandler;
+import me.almana.innovativecontraptions.api.energy.EuJournal;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 import me.almana.innovativecontraptions.content.energy.EuTier;
 import me.almana.innovativecontraptions.content.energy.net.EuGrids;
 import net.minecraft.core.BlockPos;
@@ -24,10 +27,11 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 
-public abstract class GeneratorBlockEntityBase extends SavedBlockEntity implements EuSource, Container, MenuProvider {
+public abstract class GeneratorBlockEntityBase extends SavedBlockEntity implements EuHandler, Container, MenuProvider {
     protected final int bufferMax;
     protected final NonNullList<ItemStack> items;
     protected int euBuffer = 0;
+    private final EuJournal euJournal = new EuJournal(() -> this.euBuffer, value -> this.euBuffer = value, this::setChanged);
     private int syncedOutput;
     private int syncedState;
 
@@ -102,8 +106,8 @@ public abstract class GeneratorBlockEntityBase extends SavedBlockEntity implemen
     protected void chargeBattery() {
         if (euBuffer <= 0) return;
         ItemStack battery = items.get(0);
-        int accepted = BatteryItem.receiveEnergy(battery, Math.min(euBuffer, sourceVoltage()),
-                EuTier.fromVolts(sourceVoltage()).ordinal() + 1, false);
+        int accepted = BatteryItem.receiveEnergy(battery, Math.min(euBuffer, getOutputVoltage()),
+                EuTier.fromVolts(getOutputVoltage()).ordinal() + 1, false);
         if (accepted > 0) {
             euBuffer -= accepted;
             setChanged();
@@ -111,16 +115,21 @@ public abstract class GeneratorBlockEntityBase extends SavedBlockEntity implemen
     }
 
     @Override
-    public int sourceVoltage() { return EuTier.LV.volts; }
+    public long getAmountAsLong() { return euBuffer; }
 
     @Override
-    public int availableEu() { return euBuffer; }
+    public long getCapacityAsLong() { return bufferMax; }
 
     @Override
-    public int extractEu(int amount) {
+    public int getOutputVoltage() { return EuTier.LV.volts; }
+
+    @Override
+    public int extract(int amount, TransactionContext transaction) {
         int taken = Math.min(euBuffer, Math.max(0, amount));
-        euBuffer -= taken;
-        if (taken > 0) setChanged();
+        if (taken > 0) {
+            euJournal.updateSnapshots(transaction);
+            euBuffer -= taken;
+        }
         return taken;
     }
 
@@ -142,8 +151,9 @@ public abstract class GeneratorBlockEntityBase extends SavedBlockEntity implemen
 
     @Override
     public boolean canPlaceItem(int slot, ItemStack stack) {
-        return slot != 0 || stack.getItem() instanceof BatteryItem battery && battery.rechargeable()
-                && battery.tier().volts <= sourceVoltage() && BatteryItem.stored(stack) < battery.capacity();
+        return slot != 0 || BatteryItem.eu(stack) instanceof EuItemHandler battery && battery.canCharge()
+                && battery.getTier() <= EuTier.fromVolts(getOutputVoltage()).ordinal() + 1
+                && battery.getAmountAsLong() < battery.getCapacityAsLong();
     }
 
     @Override

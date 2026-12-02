@@ -1,6 +1,9 @@
 package me.almana.innovativecontraptions.content.matter;
 
 import me.almana.innovativecontraptions.content.energy.*;
+import me.almana.innovativecontraptions.api.energy.EuHandler;
+import me.almana.innovativecontraptions.api.energy.EuJournal;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 import me.almana.innovativecontraptions.content.energy.net.EuGrids;
 import me.almana.innovativecontraptions.content.processing.ProcessingUpgrades;
 import me.almana.innovativecontraptions.content.thermal.ThermalInventory;
@@ -24,10 +27,11 @@ import net.minecraft.world.level.storage.ValueOutput;
 import java.util.ArrayList;
 import java.util.List;
 
-public final class MatterBlockEntity extends ThermalInventory implements EuSink {
+public final class MatterBlockEntity extends ThermalInventory implements EuHandler {
     public static final int SCAN_TICKS = 3300, SCAN_EU = 256, SYNTHESIS_EU = 1000000, REPLICA_EU = 512;
     private final int kind;
     int energy, progress, amplifier, fraction, mode, selected, status;
+    private final EuJournal euJournal = new EuJournal(() -> this.energy, value -> this.energy = value, this::setChanged);
     ItemStack pattern = ItemStack.EMPTY;
     final List<ItemStack> patterns = new ArrayList<>();
     public final ContainerData display = new ContainerData() {
@@ -47,12 +51,14 @@ public final class MatterBlockEntity extends ThermalInventory implements EuSink 
     public int upgrades(ItemLike item) { return kind == 0 || kind == 3 ? ProcessingUpgrades.count(this, 5, item) : 0; }
     public int tier() { return Math.min(5, (kind == 0 ? 3 : 4) + upgrades(ICItems.TRANSFORMER_UPGRADE.get())); }
     public int capacity() { return (int) Math.min(Integer.MAX_VALUE, (kind == 0 ? SYNTHESIS_EU : kind == 1 ? 512000L : kind == 2 ? 0 : 2000000L) + (kind == 3 ? 10000L * upgrades(ICItems.ENERGY_STORAGE_UPGRADE.get()) : 0)); }
-    @Override public int maxInputVoltage() { return EuTier.values()[tier() - 1].volts; }
-    @Override public int demandedEu() { return kind == 2 || kind == 0 && paused() ? 0 : Math.max(0, capacity() - energy - (kind == 0 ? progress : 0)); }
-    @Override public int receiveEu(int voltage, int amount) {
-        if (voltage > maxInputVoltage() || voltage < 1) return 0;
+    @Override public int getInputVoltage() { return EuTier.values()[tier() - 1].volts; }
+    public int demandedEu() { return kind == 2 || kind == 0 && paused() ? 0 : Math.max(0, capacity() - energy - (kind == 0 ? progress : 0)); }
+    @Override public long getAmountAsLong() { return energy; }
+    @Override public long getCapacityAsLong() { return capacity(); }
+    @Override public int insert(int amount, int voltage, TransactionContext transaction) {
+        if (voltage <= 0 || voltage > getInputVoltage()) return 0;
         int accepted = Math.max(0, Math.min(amount, demandedEu()));
-        if (accepted > 0) { energy += accepted; setChanged(); }
+        if (accepted > 0) { euJournal.updateSnapshots(transaction); energy += accepted; }
         return accepted;
     }
     boolean paused() { return level.hasNeighborSignal(worldPosition) != (upgrades(ICItems.REDSTONE_INVERTER_UPGRADE.get()) % 2 == 1); }
@@ -106,7 +112,7 @@ public final class MatterBlockEntity extends ThermalInventory implements EuSink 
     @Override protected void receiveDisplayValue(int index, int value) {}
     @Override public AbstractContainerMenu createMenu(int id, Inventory inventory, Player player) { return new MatterMenu(id, inventory, this); }
     @Override public boolean canPlaceItem(int slot, ItemStack stack) {
-        if (slot == 4) return kind != 2 && stack.getItem() instanceof BatteryItem;
+        if (slot == 4) return kind != 2 && BatteryItem.eu(stack) != null;
         if (slot >= 5) return (kind == 0 || kind == 3) && ProcessingUpgrades.valid(stack)
                 && !stack.is(ICItems.FLUID_PULLING_UPGRADE.get()) && !stack.is(ICItems.FLUID_EJECTOR_UPGRADE.get())
                 && (kind != 0 || !stack.is(ICItems.OVERCLOCKER_UPGRADE.get()) && !stack.is(ICItems.ENERGY_STORAGE_UPGRADE.get()))

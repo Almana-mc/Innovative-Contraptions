@@ -2,7 +2,7 @@ package me.almana.innovativecontraptions.content.thermal;
 
 import me.almana.innovativecontraptions.InnovativeContraptions;
 import me.almana.innovativecontraptions.registry.ICBlocks;
-import me.almana.innovativecontraptions.registry.IcCapabilities;
+import me.almana.innovativecontraptions.api.energy.EuCapabilities;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.crafting.RecipeSerializer;
@@ -46,7 +46,7 @@ public final class ThermalContent {
         NeoForge.EVENT_BUS.addListener(ThermalContent::sync);
     }
     private static void capabilities(RegisterCapabilitiesEvent event) {
-        event.registerBlockEntity(IcCapabilities.EU_SINK, HEATER.get(), (entity, side) -> entity);
+        event.registerBlockEntity(EuCapabilities.BLOCK, HEATER.get(), (entity, side) -> entity);
         event.registerBlockEntity(Capabilities.Item.BLOCK, HEATER.get(), WorldlyContainerWrapper::new);
         event.registerBlockEntity(Capabilities.Item.BLOCK, FURNACE.get(), WorldlyContainerWrapper::new);
         event.registerBlockEntity(Capabilities.Item.BLOCK, EXCHANGER.get(), WorldlyContainerWrapper::new);

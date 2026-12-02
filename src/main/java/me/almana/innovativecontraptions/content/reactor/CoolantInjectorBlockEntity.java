@@ -1,7 +1,9 @@
 package me.almana.innovativecontraptions.content.reactor;
 
 import javax.annotation.Nullable;
-import me.almana.innovativecontraptions.content.energy.EuSink;
+import me.almana.innovativecontraptions.api.energy.EuHandler;
+import me.almana.innovativecontraptions.api.energy.EuJournal;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 import me.almana.innovativecontraptions.content.energy.EuTier;
 import me.almana.innovativecontraptions.content.energy.net.EuGrids;
 import me.almana.innovativecontraptions.content.processing.ProcessingAutomation;
@@ -23,11 +25,12 @@ import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.neoforged.neoforge.common.Tags;
 
-public final class CoolantInjectorBlockEntity extends ThermalInventory implements EuSink {
+public final class CoolantInjectorBlockEntity extends ThermalInventory implements EuHandler {
     public static final int REFILLS = 9, UPGRADES = 4, SLOTS = REFILLS + UPGRADES, CAPACITY = 48_000, REFILL_EU = 1_000;
     public static final double REFILL_AT = 0.85;
     private static final int[] REFILL_SLOTS = {0, 1, 2, 3, 4, 5, 6, 7, 8};
     private int energy;
+    private final EuJournal euJournal = new EuJournal(() -> this.energy, value -> this.energy = value, this::setChanged);
     private boolean active;
 
     public CoolantInjectorBlockEntity(BlockPos pos, BlockState state) {
@@ -81,13 +84,16 @@ public final class CoolantInjectorBlockEntity extends ThermalInventory implement
         return false;
     }
 
-    @Override public int maxInputVoltage() { return EuTier.MV.volts; }
-    @Override public int demandedEu() { return Math.max(0, CAPACITY - energy); }
-    @Override public int receiveEu(int voltage, int amount) {
+    @Override public int getInputVoltage() { return EuTier.MV.volts; }
+    public int demandedEu() { return Math.max(0, CAPACITY - energy); }
+    @Override public long getAmountAsLong() { return energy; }
+    @Override public long getCapacityAsLong() { return CAPACITY; }
+    @Override public int insert(int amount, int voltage, TransactionContext transaction) {
+        if (voltage <= 0 || voltage > getInputVoltage()) return 0;
         int accepted = Math.max(0, Math.min(amount, CAPACITY - energy));
         if (accepted > 0) {
+            euJournal.updateSnapshots(transaction);
             energy += accepted;
-            setChanged();
         }
         return accepted;
     }

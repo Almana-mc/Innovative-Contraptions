@@ -50,6 +50,7 @@ public interface WrenchTool {
             if (!wrenchable.setFacing(level, pos, target, player)) {
                 return InteractionResult.PASS;
             }
+            level.invalidateCapabilities(pos);
             level.playSound(null, pos, ICSounds.WRENCH.get(), SoundSource.PLAYERS, 1.0F, 1.0F);
             return InteractionResult.SUCCESS;
         }

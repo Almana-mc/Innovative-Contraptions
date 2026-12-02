@@ -1,7 +1,8 @@
 package me.almana.innovativecontraptions.content.energy.debug;
 
 import me.almana.innovativecontraptions.compat.SavedBlockEntity;
-import me.almana.innovativecontraptions.content.energy.EuSource;
+import me.almana.innovativecontraptions.api.energy.EuHandler;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 import me.almana.innovativecontraptions.content.energy.EuTier;
 import me.almana.innovativecontraptions.content.energy.net.EuGrids;
 import me.almana.innovativecontraptions.registry.ICBlockEntities;
@@ -10,7 +11,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 
-public class CreativeSourceBlockEntity extends SavedBlockEntity implements EuSource {
+public class CreativeSourceBlockEntity extends SavedBlockEntity implements EuHandler {
     private EuTier tier = EuTier.LV;
 
     public CreativeSourceBlockEntity(BlockPos pos, BlockState state) {
@@ -27,18 +28,23 @@ public class CreativeSourceBlockEntity extends SavedBlockEntity implements EuSou
     }
 
     @Override
-    public int sourceVoltage() {
+    public long getAmountAsLong() {
+        return tier.volts * 32L;
+    }
+
+    @Override
+    public long getCapacityAsLong() {
+        return tier.volts * 32L;
+    }
+
+    @Override
+    public int getOutputVoltage() {
         return tier.volts;
     }
 
     @Override
-    public int availableEu() {
-        return tier.volts * 32;
-    }
-
-    @Override
-    public int extractEu(int amount) {
-        return amount;
+    public int extract(int amount, TransactionContext transaction) {
+        return Math.max(0, amount);
     }
 
     @Override

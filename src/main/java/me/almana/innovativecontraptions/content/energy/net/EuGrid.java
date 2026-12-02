@@ -7,6 +7,7 @@ import me.almana.innovativecontraptions.content.energy.cable.CableBlock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -35,13 +36,18 @@ public class EuGrid {
         }
         EuTickBudget budget = new EuTickBudget();
         EuShockExposure exposure = new EuShockExposure();
+        EuTickEffects effects = new EuTickEffects();
         endpoints.removeIf(pos -> level.hasChunkAt(pos) && level.getBlockEntity(pos) == null);
-        EuAdjacent.distribute(level, endpoints, budget);
-        for (EuNetwork network : List.copyOf(networks)) {
-            if (network.hasChargedSource(level)) {
-                network.distribute(level, debugOut, budget, exposure);
+        try (Transaction transaction = Transaction.openRoot()) {
+            EuAdjacent.distribute(level, endpoints, budget, effects, transaction);
+            for (EuNetwork network : networks) {
+                if (network.hasChargedSource()) {
+                    network.distribute(level, debugOut, budget, exposure, effects, transaction);
+                }
             }
+            transaction.commit();
         }
+        effects.apply(level);
         exposure.apply(level);
     }
 
@@ -57,6 +63,7 @@ public class EuGrid {
             }
         }
         for (EuNetwork network : stale.keySet()) {
+            network.retire();
             network.cables().forEach((long c) -> byCable.remove(c));
             networks.remove(network);
         }

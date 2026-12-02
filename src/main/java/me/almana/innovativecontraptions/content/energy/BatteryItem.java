@@ -1,6 +1,12 @@
 package me.almana.innovativecontraptions.content.energy;
 
+import me.almana.innovativecontraptions.api.energy.EuCapabilities;
+import me.almana.innovativecontraptions.api.energy.EuItemHandler;
+import me.almana.innovativecontraptions.api.energy.SimpleEuItemHandler;
 import me.almana.innovativecontraptions.registry.ICDataComponents;
+import net.neoforged.neoforge.transfer.access.ItemAccess;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
+import javax.annotation.Nullable;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -37,16 +43,34 @@ public class BatteryItem extends Item {
     public int transferLimit() { return transferLimit; }
     public boolean canSupplyEnergy() { return canSupplyEnergy; }
 
+    public EuItemHandler euHandler(ItemAccess access) {
+        return new SimpleEuItemHandler(access, ICDataComponents.ENERGY.get(), capacity, tier.ordinal() + 1,
+                transferLimit, rechargeable, canSupplyEnergy);
+    }
+
+    @Nullable
+    public static EuItemHandler eu(ItemStack stack) {
+        return stack.isEmpty() ? null : ItemAccess.forStack(stack).getCapability(EuCapabilities.ITEM);
+    }
+
     public static int receiveEnergy(ItemStack stack, int amount, int chargingTier, boolean bypassTransferLimit) {
-        if (!(stack.getItem() instanceof BatteryItem battery)
-                || battery.tier.ordinal() + 1 > chargingTier) return 0;
-        return receive(stack, bypassTransferLimit ? amount : Math.min(amount, battery.transferLimit));
+        EuItemHandler handler = eu(stack);
+        if (handler == null) return 0;
+        try (Transaction transaction = Transaction.openRoot()) {
+            int charged = handler.charge(amount, chargingTier, bypassTransferLimit, transaction);
+            transaction.commit();
+            return charged;
+        }
     }
 
     public static int extractEnergy(ItemStack stack, int amount, int receivingTier, boolean bypassTransferLimit) {
-        if (!(stack.getItem() instanceof BatteryItem battery) || !battery.canSupplyEnergy()
-                || battery.tier.ordinal() + 1 > receivingTier) return 0;
-        return extract(stack, bypassTransferLimit ? amount : Math.min(amount, battery.transferLimit));
+        EuItemHandler handler = eu(stack);
+        if (handler == null) return 0;
+        try (Transaction transaction = Transaction.openRoot()) {
+            int discharged = handler.discharge(amount, receivingTier, bypassTransferLimit, transaction);
+            transaction.commit();
+            return discharged;
+        }
     }
 
     @Override

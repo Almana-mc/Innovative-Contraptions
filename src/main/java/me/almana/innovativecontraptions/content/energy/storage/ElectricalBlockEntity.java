@@ -1,8 +1,8 @@
 package me.almana.innovativecontraptions.content.energy.storage;
 
 import me.almana.innovativecontraptions.compat.SavedBlockEntity;
-import me.almana.innovativecontraptions.content.energy.EuSink;
-import me.almana.innovativecontraptions.content.energy.EuSource;
+import me.almana.innovativecontraptions.api.energy.EuHandler;
+import me.almana.innovativecontraptions.api.energy.EuJournal;
 import me.almana.innovativecontraptions.content.energy.net.EuGrids;
 import me.almana.innovativecontraptions.registry.ICBlockEntities;
 import net.minecraft.core.BlockPos;
@@ -23,8 +23,10 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
+import javax.annotation.Nullable;
 
-public abstract class ElectricalBlockEntity extends SavedBlockEntity implements EuSink, EuSource, WorldlyContainer, MenuProvider {
+public abstract class ElectricalBlockEntity extends SavedBlockEntity implements EuHandler, WorldlyContainer, MenuProvider {
     public final ElectricalKind kind;
     protected final NonNullList<ItemStack> items;
     protected int energy;
@@ -32,6 +34,24 @@ public abstract class ElectricalBlockEntity extends SavedBlockEntity implements 
     protected boolean active;
     private int previousSignal;
     private int previousComparator;
+    private final EuJournal euJournal = new EuJournal(() -> this.energy, value -> this.energy = value, this::setChanged);
+    private final EuHandler input = new EuHandler() {
+        @Override public long getAmountAsLong() { return energy; }
+        @Override public long getCapacityAsLong() { return kind.capacity; }
+        @Override public int getInputVoltage() { return ElectricalBlockEntity.this.getInputVoltage(); }
+        @Override public int insert(int amount, int voltage, TransactionContext transaction) {
+            return ElectricalBlockEntity.this.insert(amount, voltage, transaction);
+        }
+    };
+    private final EuHandler output = new EuHandler() {
+        @Override public long getAmountAsLong() { return energy; }
+        @Override public long getCapacityAsLong() { return kind.capacity; }
+        @Override public int getOutputVoltage() { return ElectricalBlockEntity.this.getOutputVoltage(); }
+        @Override public int getOutputPackets() { return ElectricalBlockEntity.this.getOutputPackets(); }
+        @Override public int extract(int amount, TransactionContext transaction) {
+            return ElectricalBlockEntity.this.extract(amount, transaction);
+        }
+    };
     public final ContainerData data = new ContainerData() {
         @Override public int get(int index) {
             return switch (index) {
@@ -101,23 +121,31 @@ public abstract class ElectricalBlockEntity extends SavedBlockEntity implements 
 
     public void restoreEnergy(int value) { energy = Math.clamp(value, 0, kind.capacity + (kind.transformer ? 0 : 16000)); setChanged(); }
 
-    @Override public int demandedEu() { return Math.max(0, kind.capacity - energy); }
-    @Override public int receiveEu(int voltage, int amount) {
-        if (voltage > maxInputVoltage()) return 0;
+    public int demandedEu() { return Math.max(0, kind.capacity - energy); }
+    public int availableEu() { return energy >= getOutputVoltage() ? energy : 0; }
+    @Override public long getAmountAsLong() { return energy; }
+    @Override public long getCapacityAsLong() { return kind.capacity; }
+    @Override public int insert(int amount, int voltage, TransactionContext transaction) {
+        if (voltage <= 0 || voltage > getInputVoltage()) return 0;
         int accepted = Math.clamp(amount, 0, demandedEu());
-        energy += accepted;
-        if (accepted > 0) setChanged();
+        if (accepted > 0) {
+            euJournal.updateSnapshots(transaction);
+            energy += accepted;
+        }
         return accepted;
     }
-
-    @Override public int extractEu(int amount) {
-        int drawn = Math.clamp(amount, 0, energy);
-        energy -= drawn;
-        if (drawn > 0) setChanged();
+    @Override public int extract(int amount, TransactionContext transaction) {
+        int drawn = Math.clamp(amount, 0, availableEu());
+        if (drawn > 0) {
+            euJournal.updateSnapshots(transaction);
+            energy -= drawn;
+        }
         return drawn;
     }
-
-    @Override public int availableEu() { return energy >= sourceVoltage() ? energy : 0; }
+    public EuHandler euHandler(@Nullable Direction side) {
+        if (side == null) return this;
+        return emits(side) ? output : accepts(side) ? input : null;
+    }
     @Override public int getContainerSize() { return items.size(); }
     @Override public boolean isEmpty() { return items.stream().allMatch(ItemStack::isEmpty); }
     @Override public ItemStack getItem(int slot) { return items.get(slot); }

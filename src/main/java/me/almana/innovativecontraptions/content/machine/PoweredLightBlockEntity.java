@@ -2,7 +2,9 @@ package me.almana.innovativecontraptions.content.machine;
 
 import me.almana.innovativecontraptions.compat.SavedBlockEntity;
 import me.almana.innovativecontraptions.content.energy.BatteryItem;
-import me.almana.innovativecontraptions.content.energy.EuSink;
+import me.almana.innovativecontraptions.api.energy.EuHandler;
+import me.almana.innovativecontraptions.api.energy.EuJournal;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 import me.almana.innovativecontraptions.content.energy.EuTier;
 import me.almana.innovativecontraptions.content.energy.net.EuGrids;
 import net.minecraft.core.BlockPos;
@@ -13,11 +15,12 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 
-public final class PoweredLightBlockEntity extends SavedBlockEntity implements EuSink {
+public final class PoweredLightBlockEntity extends SavedBlockEntity implements EuHandler {
     public static final int CAPACITY = 5;
     public static final int MANUAL_CAPACITY = 10_000;
     public static final int TICKS_PER_EU = 4;
     private int quarterEu;
+    private final EuJournal euJournal = new EuJournal(() -> this.quarterEu, value -> this.quarterEu = value, this::setChanged);
     private boolean inverted;
     private int previousComparator;
 
@@ -25,14 +28,18 @@ public final class PoweredLightBlockEntity extends SavedBlockEntity implements E
     public double energy() { return quarterEu / 4.0; }
     public boolean inverted() { return inverted; }
     public int comparator() { return Math.min(15, quarterEu * 15 / (CAPACITY * 4)); }
-    @Override public int maxInputVoltage() { return EuTier.EV.volts; }
-    @Override public int demandedEu() { return Math.max(0, (CAPACITY * 4 - quarterEu) / 4); }
+    @Override public int getInputVoltage() { return EuTier.EV.volts; }
+    public int demandedEu() { return Math.max(0, (CAPACITY * 4 - quarterEu) / 4); }
+    @Override public long getAmountAsLong() { return quarterEu / 4; }
+    @Override public long getCapacityAsLong() { return CAPACITY; }
     public boolean canConnect(Direction side) { return side == getBlockState().getValue(PoweredLightBlock.FACING).getOpposite(); }
-    @Override public int receiveEu(int voltage, int amount) {
-        if (voltage > maxInputVoltage()) return 0;
+    @Override public int insert(int amount, int voltage, TransactionContext transaction) {
+        if (voltage <= 0 || voltage > getInputVoltage()) return 0;
         int accepted = Math.max(0, Math.min(amount, demandedEu()));
-        quarterEu += accepted * 4;
-        if (accepted > 0) setChanged();
+        if (accepted > 0) {
+            euJournal.updateSnapshots(transaction);
+            quarterEu += accepted * 4;
+        }
         return accepted;
     }
 

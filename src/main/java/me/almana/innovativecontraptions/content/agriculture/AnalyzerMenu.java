@@ -1,6 +1,7 @@
 package me.almana.innovativecontraptions.content.agriculture;
 
 import java.util.List;
+import me.almana.innovativecontraptions.api.energy.EuItemHandler;
 import me.almana.innovativecontraptions.content.energy.BatteryItem;
 import me.almana.innovativecontraptions.registry.ICItems;
 import net.minecraft.core.NonNullList;
@@ -39,7 +40,7 @@ public final class AnalyzerMenu extends AbstractContainerMenu {
         };
         addSlot(new Slot(contents, 0, 28, 39) { @Override public boolean mayPlace(ItemStack stack) { return stack.is(ICItems.GENETIC_SEEDS.get()) && stack.has(FarmingContent.GENOME.get()); } });
         addSlot(new Slot(contents, 1, 104, 39) { @Override public boolean mayPlace(ItemStack stack) { return false; } });
-        addSlot(new Slot(contents, 2, 140, 39) { @Override public boolean mayPlace(ItemStack stack) { return stack.getItem() instanceof BatteryItem item && item.canSupplyEnergy() && item.tier().ordinal() <= 1; } });
+        addSlot(new Slot(contents, 2, 140, 39) { @Override public boolean mayPlace(ItemStack stack) { return BatteryItem.eu(stack) instanceof EuItemHandler item && item.canDischarge() && item.getTier() <= 2; } });
         for (int row = 0; row < 3; row++) for (int col = 0; col < 9; col++) playerSlot(inventory, col + row * 9 + 9, 8 + col * 18, 158 + row * 18);
         for (int col = 0; col < 9; col++) playerSlot(inventory, col, 8 + col * 18, 216);
         energySlot(0); energySlot(16);

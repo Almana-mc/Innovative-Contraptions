@@ -1,15 +1,15 @@
 package me.almana.innovativecontraptions.content.energy.net;
 
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
-import me.almana.innovativecontraptions.content.energy.EuSink;
-import me.almana.innovativecontraptions.content.energy.EuSource;
+import me.almana.innovativecontraptions.api.energy.EuCapabilities;
+import me.almana.innovativecontraptions.api.energy.EuHandler;
+import me.almana.innovativecontraptions.api.energy.EuTransfer;
 import me.almana.innovativecontraptions.content.energy.cable.CableBlock;
-import me.almana.innovativecontraptions.registry.IcCapabilities;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraft.world.level.block.state.BlockState;
+import net.neoforged.neoforge.capabilities.BlockCapabilityCache;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -20,10 +20,13 @@ import java.util.PriorityQueue;
 
 public class EuNetwork {
     private final LongOpenHashSet cables = new LongOpenHashSet();
-    private final List<Endpoint> sources = new ArrayList<>();
-    private final List<Endpoint> sinks = new ArrayList<>();
+    private final List<Endpoint> endpoints = new ArrayList<>();
+    private boolean alive = true;
 
-    private record Endpoint(long cablePos, Direction fromCable, BlockPos blockPos) {
+    private record Endpoint(long cablePos, BlockPos blockPos, BlockCapabilityCache<EuHandler, Direction> cache) {
+        EuHandler handler() {
+            return cache.getCapability();
+        }
     }
 
     public LongOpenHashSet cables() {
@@ -34,10 +37,13 @@ public class EuNetwork {
         return cables.isEmpty();
     }
 
+    void retire() {
+        alive = false;
+    }
+
     public void build(ServerLevel level, BlockPos seed) {
         cables.clear();
-        sources.clear();
-        sinks.clear();
+        endpoints.clear();
 
         ArrayDeque<BlockPos> queue = new ArrayDeque<>();
         queue.add(seed.immutable());
@@ -48,87 +54,72 @@ public class EuNetwork {
             for (Direction dir : Direction.values()) {
                 BlockPos next = pos.relative(dir);
                 if (!level.hasChunkAt(next)) continue;
-                BlockState neighbor = level.getBlockState(next);
-                if (neighbor.getBlock() instanceof CableBlock) {
-                    if (cables.add(next.asLong())) {
-                        queue.add(next.immutable());
-                    }
-                } else {
-                    EuSource source = IcCapabilities.EU_SOURCE.getCapability(level, next, null, null, dir.getOpposite());
-                    if (source != null) {
-                        sources.add(new Endpoint(pos.asLong(), dir.getOpposite(), next.immutable()));
-                    }
-                    EuSink sink = IcCapabilities.EU_SINK.getCapability(level, next, null, null, dir.getOpposite());
-                    if (sink != null) {
-                        sinks.add(new Endpoint(pos.asLong(), dir.getOpposite(), next.immutable()));
-                    }
+                if (level.getBlockState(next).getBlock() instanceof CableBlock) {
+                    if (cables.add(next.asLong())) queue.add(next.immutable());
+                } else if (level.getBlockEntity(next) != null
+                        || EuCapabilities.BLOCK.getCapability(level, next, null, null, dir.getOpposite()) != null) {
+                    endpoints.add(endpoint(level, pos, next.immutable(), dir.getOpposite()));
                 }
             }
         }
     }
 
-    public boolean hasChargedSource(ServerLevel level) {
-        for (Endpoint endpoint : sources) {
-            if (!level.hasChunkAt(endpoint.blockPos)) continue;
-            EuSource source = IcCapabilities.EU_SOURCE.getCapability(level, endpoint.blockPos, null, null, endpoint.fromCable);
-            if (source != null && source.availableEu() > 0) {
-                return true;
-            }
+    private Endpoint endpoint(ServerLevel level, BlockPos cable, BlockPos at, Direction side) {
+        var cache = BlockCapabilityCache.create(EuCapabilities.BLOCK, level, at, side,
+                () -> alive, () -> EuGrids.markDirty(level, at));
+        return new Endpoint(cable.asLong(), at, cache);
+    }
+
+    public boolean hasChargedSource() {
+        for (Endpoint endpoint : endpoints) {
+            EuHandler handler = endpoint.handler();
+            if (handler != null && handler.getOutputVoltage() > 0 && handler.getAmountAsLong() > 0) return true;
         }
         return false;
     }
 
-    public void distribute(ServerLevel level, Map<Long, Integer> debugOut) {
-        distribute(level, debugOut, new EuTickBudget());
-    }
-
-    public void distribute(ServerLevel level, Map<Long, Integer> debugOut, EuTickBudget budget) {
-        EuShockExposure exposure = new EuShockExposure();
-        distribute(level, debugOut, budget, exposure);
-        exposure.apply(level);
-    }
-
-    void distribute(ServerLevel level, Map<Long, Integer> debugOut, EuTickBudget budget, EuShockExposure exposure) {
-        if (sources.isEmpty() || sinks.isEmpty()) return;
+    void distribute(ServerLevel level, Map<Long, Integer> debugOut, EuTickBudget budget, EuShockExposure exposure,
+                    EuTickEffects effects, TransactionContext transaction) {
+        if (endpoints.isEmpty()) return;
         if (debugOut != null) cables.forEach((long cable) -> debugOut.putIfAbsent(cable, 0));
-        LongOpenHashSet toMelt = new LongOpenHashSet();
-        for (Endpoint endpoint : sources) distributeSource(level, endpoint, budget, exposure, toMelt, debugOut);
-        meltCables(level, toMelt);
+        for (Endpoint endpoint : endpoints) {
+            distributeSource(level, endpoint, budget, exposure, effects, debugOut, transaction);
+        }
     }
 
-    private void distributeSource(ServerLevel level, Endpoint endpoint, EuTickBudget budget,
-                                  EuShockExposure exposure, LongOpenHashSet toMelt, Map<Long, Integer> debugOut) {
-        if (!level.hasChunkAt(endpoint.blockPos)) return;
-        EuSource source = IcCapabilities.EU_SOURCE.getCapability(level, endpoint.blockPos, null, null, endpoint.fromCable);
-        if (source == null || budget.packet(endpoint.blockPos, source) <= 0) return;
+    private void distributeSource(ServerLevel level, Endpoint endpoint, EuTickBudget budget, EuShockExposure exposure,
+                                  EuTickEffects effects, Map<Long, Integer> debugOut, TransactionContext transaction) {
+        EuHandler source = endpoint.handler();
+        if (source == null || source.getOutputVoltage() <= 0) return;
+        if (budget.packet(endpoint.blockPos, source, transaction) <= 0) return;
         Map<Long, Double> lossTo = new HashMap<>();
         Map<Long, Integer> capTo = new HashMap<>();
         Map<Long, Long> prev = new HashMap<>();
         dijkstra(level, endpoint.cablePos, lossTo, capTo, prev);
-        for (Endpoint target : sinks) {
-            if (source instanceof BlockEntity entity && entity.isRemoved()) return;
-            if (!level.hasChunkAt(target.blockPos)) continue;
+        for (Endpoint target : endpoints) {
             if (target.blockPos.equals(endpoint.blockPos) || !lossTo.containsKey(target.cablePos)) continue;
-            EuSink sink = IcCapabilities.EU_SINK.getCapability(level, target.blockPos, null, null, target.fromCable);
-            if (sink == null) continue;
-            for (int index = 0; index < source.packetsPerTick(); index++) {
-                int loss = (int) Math.ceil(lossTo.get(target.cablePos));
-                int voltage = budget.packet(endpoint.blockPos, source) - loss;
-                int arriving = Math.min(sink.demandedEu(), voltage);
+            EuHandler sink = target.handler();
+            if (sink == null || sink.getInputVoltage() <= 0 || effects.explode.contains(target.blockPos)) continue;
+            int loss = (int) Math.ceil(lossTo.get(target.cablePos));
+            for (int index = 0; index < source.getOutputPackets(); index++) {
+                int voltage = budget.packet(endpoint.blockPos, source, transaction) - loss;
+                if (voltage <= 0) break;
+                int safe = Math.min(voltage, sink.getInputVoltage());
+                int arriving = Math.min(voltage, EuTransfer.simulateInsert(sink, voltage, safe, transaction));
                 if (arriving <= 0) break;
                 int conducted = arriving + loss;
-                boolean melted = pathOverloaded(level, target.cablePos, conducted, prev, toMelt);
-                if (melted || voltage > sink.maxInputVoltage()) {
+                boolean melted = pathOverloaded(level, target.cablePos, conducted, prev, effects.melt);
+                if (melted || voltage > sink.getInputVoltage()) {
                     if (melted || EnergySettings.MACHINE_EXPLOSIONS.get()) {
-                        budget.spent(endpoint.blockPos, source.extractEu(conducted));
-                        if (!melted) EuOverload.destroy(level, target.blockPos);
+                        budget.spent(endpoint.blockPos, source.extract(conducted, transaction));
+                        if (!melted) effects.explode.add(target.blockPos);
                     }
                     break;
                 }
-                int delivered = sink.receiveEu(conducted, arriving);
+                int delivered = EuTransfer.move(source, sink, arriving, voltage, loss, transaction);
                 if (delivered <= 0) break;
-                budget.spent(endpoint.blockPos, source.extractEu(delivered + loss));
-                markPath(target.cablePos, delivered + loss, prev, capTo, toMelt);
+                budget.spent(endpoint.blockPos, delivered + loss);
+                markPath(target.cablePos, delivered + loss, prev, capTo, effects.melt);
                 exposure.record(level, endpoint.blockPos, target.blockPos, target.cablePos, delivered + loss, prev);
                 if (debugOut != null) EuFlow.accumulatePath(target.cablePos, delivered, lossTo, prev, debugOut);
             }
@@ -148,6 +139,7 @@ public class EuNetwork {
         }
         return overloaded;
     }
+
     private void dijkstra(ServerLevel level, long start, Map<Long, Double> lossTo, Map<Long, Integer> capTo, Map<Long, Long> prev) {
         PriorityQueue<long[]> frontier = new PriorityQueue<>((a, b) -> Double.compare(
                 Double.longBitsToDouble(a[1]), Double.longBitsToDouble(b[1])));
@@ -188,12 +180,6 @@ public class EuNetwork {
                 toMelt.add(node);
             }
             node = prev.get(node);
-        }
-    }
-
-    private void meltCables(ServerLevel level, LongOpenHashSet toMelt) {
-        for (long packed : toMelt) {
-            level.destroyBlock(BlockPos.of(packed), false, null, 512);
         }
     }
 

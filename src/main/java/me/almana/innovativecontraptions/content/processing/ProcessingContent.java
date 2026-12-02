@@ -3,7 +3,7 @@ package me.almana.innovativecontraptions.content.processing;
 import com.mojang.serialization.Codec;
 import me.almana.innovativecontraptions.InnovativeContraptions;
 import me.almana.innovativecontraptions.registry.ICBlocks;
-import me.almana.innovativecontraptions.registry.IcCapabilities;
+import me.almana.innovativecontraptions.api.energy.EuCapabilities;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -65,10 +65,10 @@ public final class ProcessingContent {
 
     public static RecipeType<ProcessingRecipe> recipeType(ProcessingKind kind) { return RECIPE_TYPES.get(kind).get(); }
     public static void registerCapabilities(RegisterCapabilitiesEvent event) {
-        event.registerBlockEntity(IcCapabilities.EU_SINK, ENTITY.get(), (entity, side) -> entity);
+        event.registerBlockEntity(EuCapabilities.BLOCK, ENTITY.get(), (entity, side) -> entity);
         event.registerBlockEntity(Capabilities.Item.BLOCK, ENTITY.get(), WorldlyContainerWrapper::new);
         event.registerBlockEntity(Capabilities.Fluid.BLOCK, ENTITY.get(), (entity, side) -> entity.kind() == ProcessingKind.WASHING ? entity.waterTank() : null);
-        event.registerBlockEntity(IcCapabilities.EU_SINK, CANNER.get(), (entity, side) -> entity);
+        event.registerBlockEntity(EuCapabilities.BLOCK, CANNER.get(), (entity, side) -> entity);
         event.registerBlockEntity(Capabilities.Item.BLOCK, CANNER.get(), WorldlyContainerWrapper::new);
         event.registerBlockEntity(Capabilities.Fluid.BLOCK, CANNER.get(), (entity, side) -> entity.fluids());
     }

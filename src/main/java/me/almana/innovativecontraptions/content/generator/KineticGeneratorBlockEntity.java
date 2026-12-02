@@ -35,7 +35,7 @@ public class KineticGeneratorBlockEntity extends GeneratorBlockEntityBase {
 
     @Override protected float currentOutput() { return output; }
 
-    @Override public int packetsPerTick() { return 4; }
+    @Override public int getOutputPackets() { return 4; }
 
     @Override
     protected void saveAdditional(ValueOutput output) {

@@ -12,6 +12,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 
 public final class KineticWindTurbineBlockEntity extends GeneratorBlockEntityBase implements WindRotorVisual {
     private long budgetTick = Long.MIN_VALUE;
@@ -70,8 +71,8 @@ public final class KineticWindTurbineBlockEntity extends GeneratorBlockEntityBas
     }
 
     public Direction facing() { return getBlockState().getValue(BlockStateProperties.HORIZONTAL_FACING); }
-    @Override public int availableEu() { return 0; }
-    @Override public int extractEu(int amount) { return 0; }
+    @Override public long getAmountAsLong() { return 0; }
+    @Override public int extract(int amount, TransactionContext transaction) { return 0; }
     @Override public float speed() { return euBuffer / 12.0F; }
     @Override public boolean hasRotor() { return getItem(0).getItem() instanceof RotorItem; }
     @Override public float rotorRadius() { return hasRotor() ? ((RotorItem) getItem(0).getItem()).tier().radius + 0.5F : 1; }

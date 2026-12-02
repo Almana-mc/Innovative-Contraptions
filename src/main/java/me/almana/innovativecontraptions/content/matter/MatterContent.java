@@ -3,6 +3,7 @@ package me.almana.innovativecontraptions.content.matter;
 import java.util.ArrayList;
 import java.util.List;
 import me.almana.innovativecontraptions.InnovativeContraptions;
+import me.almana.innovativecontraptions.api.energy.EuCapabilities;
 import me.almana.innovativecontraptions.registry.*;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -48,7 +49,7 @@ public final class MatterContent {
     }
     private static void dataMaps(RegisterDataMapTypesEvent event) { event.register(MatterCosts.UU_VALUE); }
     private static void capabilities(RegisterCapabilitiesEvent event) {
-        event.registerBlockEntity(IcCapabilities.EU_SINK, ENTITY.get(), (entity, side) -> entity.kind() == 2 ? null : entity);
+        event.registerBlockEntity(EuCapabilities.BLOCK, ENTITY.get(), (entity, side) -> entity.kind() == 2 ? null : entity);
         event.registerBlockEntity(Capabilities.Item.BLOCK, ENTITY.get(), WorldlyContainerWrapper::new);
     }
     private static void sync(OnDatapackSyncEvent event) {

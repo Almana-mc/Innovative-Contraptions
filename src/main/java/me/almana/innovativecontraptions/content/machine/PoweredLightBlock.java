@@ -2,7 +2,7 @@ package me.almana.innovativecontraptions.content.machine;
 
 import com.mojang.serialization.MapCodec;
 import me.almana.innovativecontraptions.content.energy.EuConnectable;
-import me.almana.innovativecontraptions.content.energy.EuSource;
+import me.almana.innovativecontraptions.api.energy.EuHandler;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
@@ -103,7 +103,7 @@ public final class PoweredLightBlock extends BaseEntityBlock implements EuConnec
         Direction face = state.getValue(FACING);
         BlockPos support = pos.relative(face.getOpposite());
         return level.getBlockState(support).isFaceSturdy(level, support, face)
-                || level.getBlockEntity(support) instanceof EuSource;
+                || level.getBlockEntity(support) instanceof EuHandler source && source.getOutputVoltage() > 0;
     }
 
     //? if >=26.1 {

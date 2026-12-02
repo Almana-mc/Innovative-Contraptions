@@ -4,7 +4,7 @@ import me.almana.innovativecontraptions.InnovativeContraptions;
 import me.almana.innovativecontraptions.registry.ICBlocks;
 import me.almana.innovativecontraptions.registry.ICDataComponents;
 import me.almana.innovativecontraptions.registry.ICItems;
-import me.almana.innovativecontraptions.registry.IcCapabilities;
+import me.almana.innovativecontraptions.api.energy.EuCapabilities;
 import me.almana.innovativecontraptions.content.fluid.FluidCellContents;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -51,7 +51,7 @@ public final class FarmingContent {
         NeoForge.EVENT_BUS.addListener(BarrelInteractions::leftClick);
     }
     private static void capabilities(RegisterCapabilitiesEvent event) {
-        event.registerBlockEntity(IcCapabilities.EU_SINK, MACHINE.get(), (entity, side) -> entity);
+        event.registerBlockEntity(EuCapabilities.BLOCK, MACHINE.get(), (entity, side) -> entity);
         event.registerBlockEntity(Capabilities.Item.BLOCK, MACHINE.get(), WorldlyContainerWrapper::new);
         event.registerBlockEntity(Capabilities.Fluid.BLOCK, MACHINE.get(), (entity, side) -> entity.matron() ? entity.tanks() : null);
         event.registerItem(Capabilities.Fluid.ITEM, (stack, access) -> new FluidCellContents(access), ICItems.CROP_TREATMENT_CELL.get());

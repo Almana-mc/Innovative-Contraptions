@@ -1,8 +1,10 @@
 package me.almana.innovativecontraptions.content.bioenergy;
 
+import me.almana.innovativecontraptions.api.energy.EuItemHandler;
 import me.almana.innovativecontraptions.content.agriculture.FarmingTransfers;
 import me.almana.innovativecontraptions.content.energy.BatteryItem;
-import me.almana.innovativecontraptions.content.energy.EuSource;
+import me.almana.innovativecontraptions.api.energy.EuHandler;
+import me.almana.innovativecontraptions.api.energy.EuJournal;
 import me.almana.innovativecontraptions.content.energy.net.EuGrids;
 import me.almana.innovativecontraptions.content.fluid.BiogasContent;
 import me.almana.innovativecontraptions.content.thermal.ThermalInventory;
@@ -24,9 +26,10 @@ import net.neoforged.neoforge.transfer.DelegatingResourceHandler;
 import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 
-public final class LiquidFuelGenerator extends ThermalInventory implements EuSource {
+public final class LiquidFuelGenerator extends ThermalInventory implements EuHandler {
     public static final int CAPACITY = 32000, TANK_CAPACITY = 10000;
     private int energy, fuelCredit, rate, output;
+    private final EuJournal euJournal = new EuJournal(() -> this.energy, value -> this.energy = value, this::setChanged);
     private final FluidStacksResourceHandler tank = new FluidStacksResourceHandler(1, TANK_CAPACITY) {
         @Override public boolean isValid(int index, FluidResource resource) { return resource.getFluid() == BiogasContent.BIOGAS.get() || resource.getFluid() == BiogasContent.BIOMASS.get(); }
         @Override protected void onContentsChanged(int index, FluidStack previous) { setChanged(); }
@@ -68,13 +71,21 @@ public final class LiquidFuelGenerator extends ThermalInventory implements EuSou
             return;
         }
     }
-    @Override public int sourceVoltage() { return 32; }
-    @Override public int availableEu() { return energy; }
-    @Override public int extractEu(int amount) { int extracted = Math.min(energy, Math.max(0, amount)); energy -= extracted; if (extracted > 0) setChanged(); return extracted; }
+    @Override public long getAmountAsLong() { return energy; }
+    @Override public long getCapacityAsLong() { return CAPACITY; }
+    @Override public int getOutputVoltage() { return 32; }
+    @Override public int extract(int amount, TransactionContext transaction) {
+        int extracted = Math.min(energy, Math.max(0, amount));
+        if (extracted > 0) {
+            euJournal.updateSnapshots(transaction);
+            energy -= extracted;
+        }
+        return extracted;
+    }
     @Override public boolean canPlaceItem(int slot, ItemStack stack) {
         return slot == 0 ? FarmingTransfers.contains(stack, BiogasContent.BIOGAS.get())
                 || FarmingTransfers.contains(stack, BiogasContent.BIOMASS.get())
-                : slot == 2 && stack.getItem() instanceof BatteryItem battery && battery.rechargeable() && battery.tier().volts <= 32;
+                : slot == 2 && BatteryItem.eu(stack) instanceof EuItemHandler battery && battery.canCharge() && battery.getTier() <= 1;
     }
     @Override public int[] getSlotsForFace(Direction side) { return side == Direction.DOWN ? new int[]{1, 2} : new int[]{0, 2}; }
     @Override public boolean canTakeItemThroughFace(int slot, ItemStack stack, Direction side) { return slot == 1 || slot == 2; }

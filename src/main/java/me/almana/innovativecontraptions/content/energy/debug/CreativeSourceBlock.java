@@ -41,7 +41,7 @@ public class CreativeSourceBlock extends BaseEntityBlock implements EuConnectabl
         if (!level.isClientSide() && level.getBlockEntity(pos) instanceof CreativeSourceBlockEntity source) {
             source.cycleTier();
             if (player instanceof ServerPlayer serverPlayer) {
-                serverPlayer.sendSystemMessage(Component.literal("EU source: " + source.tier() + " (" + source.sourceVoltage() + " V)"), true);
+                serverPlayer.sendSystemMessage(Component.literal("EU source: " + source.tier() + " (" + source.getOutputVoltage() + " V)"), true);
             }
         }
         return InteractionResult.SUCCESS;

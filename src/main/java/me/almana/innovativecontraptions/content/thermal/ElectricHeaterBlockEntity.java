@@ -1,8 +1,11 @@
 package me.almana.innovativecontraptions.content.thermal;
 
+import me.almana.innovativecontraptions.api.energy.EuItemHandler;
 import me.almana.innovativecontraptions.content.energy.BatteryItem;
 import me.almana.innovativecontraptions.content.energy.DischargeFuel;
-import me.almana.innovativecontraptions.content.energy.EuSink;
+import me.almana.innovativecontraptions.api.energy.EuHandler;
+import me.almana.innovativecontraptions.api.energy.EuJournal;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 import me.almana.innovativecontraptions.content.energy.net.EuGrids;
 import me.almana.innovativecontraptions.registry.ICItems;
 import net.minecraft.core.BlockPos;
@@ -13,7 +16,7 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 
-public final class ElectricHeaterBlockEntity extends ThermalInventory implements EuSink, HeatSource {
+public final class ElectricHeaterBlockEntity extends ThermalInventory implements EuHandler, HeatSource {
     public static final int MAX_COILS = 10;
     public static final int HEAT_PER_COIL = 10;
     public static final int CAPACITY = 10_000;
@@ -21,6 +24,7 @@ public final class ElectricHeaterBlockEntity extends ThermalInventory implements
     private static final int[] COILS = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
     private static final int[] BATTERY = {BATTERY_SLOT};
     private int energy;
+    private final EuJournal euJournal = new EuJournal(() -> this.energy, value -> this.energy = value, this::setChanged);
     private int transferred;
     private long transferTick = Long.MIN_VALUE;
 
@@ -55,16 +59,20 @@ public final class ElectricHeaterBlockEntity extends ThermalInventory implements
 
     public int energy() { return energy; }
     boolean active() { return transferred > 0 && level.getGameTime() - transferTick <= 1; }
-    @Override public int demandedEu() { return Math.max(0, CAPACITY - energy); }
+    public int demandedEu() { return Math.max(0, CAPACITY - energy); }
+    @Override public long getAmountAsLong() { return energy; }
+    @Override public long getCapacityAsLong() { return CAPACITY; }
+    @Override public int getInputVoltage() { return 32; }
 
-    @Override public int receiveEu(int voltage, int amount) {
+    @Override public int insert(int amount, int voltage, TransactionContext transaction) {
+        if (voltage <= 0 || voltage > getInputVoltage()) return 0;
         int accepted = Math.max(0, Math.min(amount, CAPACITY - energy));
-        if (accepted > 0) { energy += accepted; setChanged(); }
+        if (accepted > 0) { euJournal.updateSnapshots(transaction); energy += accepted; }
         return accepted;
     }
     @Override public boolean canPlaceItem(int slot, ItemStack stack) {
         if (slot != BATTERY_SLOT) return items.get(slot).isEmpty() && stack.is(ICItems.COIL.get());
-        return stack.getItem() instanceof BatteryItem battery && battery.canSupplyEnergy() || DischargeFuel.value(stack) > 0;
+        return BatteryItem.eu(stack) instanceof EuItemHandler battery && battery.canDischarge() || DischargeFuel.value(stack) > 0;
     }
     @Override public int getMaxStackSize(ItemStack stack) { return stack.is(ICItems.COIL.get()) ? 1 : stack.getMaxStackSize(); }
     @Override public int[] getSlotsForFace(Direction side) { return side == Direction.UP ? COILS : BATTERY; }

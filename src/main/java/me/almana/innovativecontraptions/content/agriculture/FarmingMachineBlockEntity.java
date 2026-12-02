@@ -3,9 +3,12 @@ package me.almana.innovativecontraptions.content.agriculture;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.IntStream;
+import me.almana.innovativecontraptions.api.energy.EuItemHandler;
 import me.almana.innovativecontraptions.content.energy.BatteryItem;
 import me.almana.innovativecontraptions.content.energy.DischargeFuel;
-import me.almana.innovativecontraptions.content.energy.EuSink;
+import me.almana.innovativecontraptions.api.energy.EuHandler;
+import me.almana.innovativecontraptions.api.energy.EuJournal;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 import me.almana.innovativecontraptions.content.energy.net.EuGrids;
 import me.almana.innovativecontraptions.content.thermal.ThermalInventory;
 import me.almana.innovativecontraptions.registry.ICBlocks;
@@ -28,11 +31,12 @@ import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.transfer.fluid.FluidResource;
 import net.neoforged.neoforge.transfer.fluid.FluidStacksResourceHandler;
 
-public final class FarmingMachineBlockEntity extends ThermalInventory implements EuSink {
+public final class FarmingMachineBlockEntity extends ThermalInventory implements EuHandler {
     public static final int BASE_CAPACITY = 10_000, TANK_CAPACITY = 2000, SCAN_INTERVAL = 10, SCAN_VOLUME = 243;
     public static final int SCAN_COST = 1, CARE_COST = 10, HARVEST_COST = 20;
     private final boolean matron;
     private int energy, cursor, status;
+    private final EuJournal euJournal = new EuJournal(() -> this.energy, value -> this.energy = value, this::setChanged);
     private final FluidStacksResourceHandler tanks = new FluidStacksResourceHandler(2, TANK_CAPACITY) {
         @Override public boolean isValid(int index, FluidResource fluid) { return fluid.getFluid() == (index == 0 ? Fluids.WATER : FarmingContent.TREATMENT.get()); }
         @Override protected void onContentsChanged(int index, FluidStack previous) { setChanged(); }
@@ -126,18 +130,22 @@ public final class FarmingMachineBlockEntity extends ThermalInventory implements
         }
         return drop.isEmpty();
     }
-    @Override public int demandedEu() { return Math.max(0, capacity() - energy); }
-    @Override public int maxInputVoltage() { return 32; }
-    @Override public int receiveEu(int voltage, int amount) {
-        if (voltage > maxInputVoltage()) return 0;
-        int accepted = Math.clamp(amount, 0, demandedEu()); energy += accepted; if (accepted > 0) setChanged(); return accepted;
+    public int demandedEu() { return Math.max(0, capacity() - energy); }
+    @Override public long getAmountAsLong() { return energy; }
+    @Override public long getCapacityAsLong() { return capacity(); }
+    @Override public int getInputVoltage() { return 32; }
+    @Override public int insert(int amount, int voltage, TransactionContext transaction) {
+        if (voltage <= 0 || voltage > getInputVoltage()) return 0;
+        int accepted = Math.clamp(amount, 0, demandedEu());
+        if (accepted > 0) { euJournal.updateSnapshots(transaction); energy += accepted; }
+        return accepted;
     }
     @Override public AbstractContainerMenu createMenu(int id, Inventory inventory, Player player) { return new FarmingMenu(id, inventory, this); }
     @Override public boolean canPlaceItem(int slot, ItemStack stack) {
         if (slot >= upgradeStart() && slot < upgradeStart() + 4) return FarmingTransfers.validUpgrade(stack, matron);
         if (slot == batterySlot()) return stack.is(ICTags.DUSTS_ENERGIUM) || stack.is(ICItems.SINGLE_USE_BATTERY.get())
                 || matron && stack.is(Tags.Items.DUSTS_REDSTONE)
-                || stack.getItem() instanceof BatteryItem battery && battery.canSupplyEnergy() && battery.tier().ordinal() == 0;
+                || BatteryItem.eu(stack) instanceof EuItemHandler battery && battery.canDischarge() && battery.getTier() == 1;
         if (!matron) return false;
         if (slot < 7) return stack.is(ICItems.FERTILIZER.get());
         return (slot == 7 || slot == 9) && FarmingTransfers.contains(stack, slot == 7 ? Fluids.WATER : FarmingContent.TREATMENT.get());
